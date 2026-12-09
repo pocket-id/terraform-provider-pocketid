@@ -11,7 +11,7 @@ terraform {
   required_providers {
     pocketid = {
       source  = "pocket-id/pocketid"
-      version = "~> 2.6"
+      version = "~> 3.0"
     }
   }
 }
@@ -23,6 +23,22 @@ provider "pocketid" {
 ```
 
 The provider also reads `POCKETID_BASE_URL` and `POCKETID_API_TOKEN` from the environment.
+
+### API key
+
+Provider 3.x works with Pocket ID v3. Keep using provider 2.x with Pocket ID v2.
+
+The API key needs the scopes for what you manage:
+
+| Scopes | Manages |
+| --- | --- |
+| `users:read`, `users:write` | Users and their groups |
+| `groups:read`, `groups:write` | Groups |
+| `clients:read`, `clients:write` | Clients and SCIM service providers |
+| `config:read`, `config:write` | The application configuration |
+| `users:login-codes` | One-time access tokens |
+
+Creating or changing an admin user, and the settings that grant admin access, also need `admin-access:write`.
 
 ### Moving from `trozz/pocketid`
 
