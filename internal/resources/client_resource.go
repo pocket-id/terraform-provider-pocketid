@@ -550,21 +550,6 @@ func (r *clientResource) Read(ctx context.Context, req resource.ReadRequest, res
 	resp.Diagnostics.Append(diags...)
 }
 
-// Update updates the resource and sets the updated Terraform state on success.
-// preserveUnmanagedClientFields copies the settings the provider does not
-// expose as attributes from the current server state into an update request,
-// so that updating a managed attribute does not reset them.
-func preserveUnmanagedClientFields(req *client.OIDCClientCreateRequest, current *client.OIDCClient) {
-	req.Description = current.Description
-	req.SkipConsent = current.SkipConsent
-	req.AccessTokenDurationMinutes = current.AccessTokenDurationMinutes
-	req.RefreshTokenDurationMinutes = current.RefreshTokenDurationMinutes
-	req.HasLogo = current.HasLogo
-	req.HasDarkLogo = current.HasDarkLogo
-	req.LogoURL = current.LogoURL
-	req.DarkLogoURL = current.DarkLogoURL
-}
-
 // logoFlag returns has_logo / has_dark_logo after an apply. The value in an
 // update response can predate a logo download, so a logo Terraform set or
 // removed is reported from the configuration; otherwise the server's value.
@@ -594,69 +579,10 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 		return
 	}
 
-	// Convert from Terraform types to Go types
-	var callbackURLs []string
-	diags = plan.CallbackURLs.ElementsAs(ctx, &callbackURLs, false)
-	resp.Diagnostics.Append(diags...)
-
-	var logoutCallbackURLs []string
-	if !plan.LogoutCallbackURLs.IsNull() {
-		diags = plan.LogoutCallbackURLs.ElementsAs(ctx, &logoutCallbackURLs, false)
-		resp.Diagnostics.Append(diags...)
-	}
-
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	// Determine if group restriction is enabled based on allowed_user_groups
-	var isGroupRestricted bool
-	if !plan.AllowedUserGroups.IsNull() && !plan.AllowedUserGroups.IsUnknown() {
-		var groupIDs []string
-		_ = plan.AllowedUserGroups.ElementsAs(ctx, &groupIDs, false)
-		isGroupRestricted = len(groupIDs) > 0
-	}
-
 	// Update the client
-	updateReq := &client.OIDCClientCreateRequest{
-		Name:                                plan.Name.ValueString(),
-		CallbackURLs:                        callbackURLs,
-		LogoutCallbackURLs:                  logoutCallbackURLs,
-		IsPublic:                            plan.IsPublic.ValueBool(),
-		RequiresReauthentication:            plan.RequiresReauthentication.ValueBool(),
-		RequiresPushedAuthorizationRequests: plan.RequiresPushedAuthorizationRequests.ValueBool(),
-		LaunchURL: func() *string {
-			if !plan.LaunchURL.IsNull() && !plan.LaunchURL.IsUnknown() && plan.LaunchURL.ValueString() != "" {
-				v := plan.LaunchURL.ValueString()
-				return &v
-			}
-			return nil
-		}(),
-		PkceEnabled:       plan.PkceEnabled.ValueBool(),
-		IsGroupRestricted: isGroupRestricted,
-		Credentials:       buildCredentialsFromPlan(ctx, &plan),
-	}
-	if !plan.ClientID.IsNull() && !plan.ClientID.IsUnknown() && plan.ClientID.ValueString() != "" {
-		cid := plan.ClientID.ValueString()
-		updateReq.ClientID = &cid
-	}
+	updateReq := buildCreateRequestFromPlan(ctx, &plan)
 
-	// The update endpoint replaces the client in full, so settings the
-	// provider does not expose have to be read back and sent unchanged.
-	// Without this they are reset: a description is cleared, skip_consent
-	// reverts to false and the token durations fall back to their defaults.
-	current, err := r.client.GetClient(ctx, plan.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Error reading OIDC client",
-			"Could not read the current OIDC client before updating it: "+err.Error(),
-		)
-		return
-	}
-	preserveUnmanagedClientFields(updateReq, current)
-
-	// Send a logo URL only when it changed, so Pocket ID does not download the
-	// image again on every update.
+	// Send a logo URL only when it changed, so Pocket ID doesn't download the image again
 	if !plan.LogoURL.IsNull() && !plan.LogoURL.Equal(state.LogoURL) {
 		updateReq.LogoURL = plan.LogoURL.ValueStringPointer()
 	}

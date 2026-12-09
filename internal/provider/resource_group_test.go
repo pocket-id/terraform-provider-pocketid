@@ -53,6 +53,43 @@ func TestAccResourceGroup_basic(t *testing.T) {
 	})
 }
 
+// TestAccResourceGroup_preservesNotes checks that an update leaves the notes, which the provider doesn't manage, unchanged
+func TestAccResourceGroup_preservesNotes(t *testing.T) {
+	resourceName := "pocketid_group.test"
+	groupName := acctest.RandomWithPrefix("tf-acc-test") + "-notes"
+	notes := map[string]any{"notes": "set-outside-terraform"}
+
+	var groupID string
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccResourceGroupConfig_basic(groupName, "Notes Group"),
+				Check: resource.TestCheckResourceAttrWith(resourceName, "id", func(v string) error {
+					groupID = v
+					return nil
+				}),
+			},
+			{
+				PreConfig: func() {
+					if err := setUnmanagedFields("/api/admin/user-groups/"+groupID, notes); err != nil {
+						t.Fatalf("setting the group notes: %v", err)
+					}
+				},
+				Config: testAccResourceGroupConfig_basic(groupName, "Renamed Notes Group"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "friendly_name", "Renamed Notes Group"),
+					func(*terraform.State) error {
+						return checkUnmanagedFieldsPreserved("/api/admin/user-groups/"+groupID, notes)
+					},
+				),
+			},
+		},
+	})
+}
+
 func TestAccResourceGroup_withSpecialCharacters(t *testing.T) {
 	resourceName := "pocketid_group.test"
 	rName := acctest.RandomWithPrefix("tf-acc-test")

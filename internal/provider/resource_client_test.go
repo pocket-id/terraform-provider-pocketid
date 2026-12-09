@@ -665,10 +665,7 @@ resource "pocketid_client" "test" {
 	})
 }
 
-// TestAccResourceClient_preservesUnmanagedFields checks that updating a managed
-// attribute does not reset settings the provider does not expose. The update
-// endpoint replaces the client in full, so anything the provider omits from the
-// payload is reset server-side.
+// TestAccResourceClient_preservesUnmanagedFields checks that updating a managed attribute does not reset settings the provider does not expose
 func TestAccResourceClient_preservesUnmanagedFields(t *testing.T) {
 	resourceName := "pocketid_client.test"
 
@@ -691,7 +688,7 @@ func TestAccResourceClient_preservesUnmanagedFields(t *testing.T) {
 				// Set the unmanaged fields out of band, the way an operator
 				// would in the Pocket ID UI.
 				PreConfig: func() {
-					if err := setUnmanagedClientFields(clientID); err != nil {
+					if err := setUnmanagedFields("/api/admin/clients/"+clientID, unmanagedClientFields); err != nil {
 						t.Fatalf("seeding unmanaged fields: %v", err)
 					}
 				},
@@ -700,7 +697,7 @@ func TestAccResourceClient_preservesUnmanagedFields(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(resourceName, "name", "preserve-test-renamed"),
 					func(*terraform.State) error {
-						return checkUnmanagedClientFieldsPreserved(clientID)
+						return checkUnmanagedFieldsPreserved("/api/admin/clients/"+clientID, unmanagedClientFields)
 					},
 				),
 			},

@@ -29,7 +29,7 @@ make test-env-stop
 
 - **Acceptance tests need the `acc` build tag and `-p 1`.** All packages share one Pocket ID instance, so running them in parallel makes tests see each other's resources.
 - **Only Pocket ID v3 is supported.** Provider 2.x stays the release line for Pocket ID v2, so don't add fallbacks for older API versions.
-- **Updates must not reset settings the provider doesn't manage.** Pocket ID's update endpoints replace the whole object, so read the current object first and copy over what the schema doesn't expose, like `preserveUnmanagedClientFields` does for OIDC clients.
+- **Update with `PATCH`, not `PUT`.** `PATCH` only changes the properties it sends, while `PUT` replaces the whole object and resets the settings the provider doesn't manage.
 
 ## Coding Style Guidelines
 

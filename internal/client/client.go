@@ -348,7 +348,7 @@ func (c *Client) GetClient(ctx context.Context, clientID string) (*OIDCClient, e
 
 // UpdateClient updates an existing OIDC client
 func (c *Client) UpdateClient(ctx context.Context, clientID string, updateReq *OIDCClientCreateRequest) (*OIDCClient, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/admin/clients/"+clientID, updateReq)
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/clients/"+clientID, updateReq)
 	if err != nil {
 		return nil, err
 	}
@@ -620,7 +620,7 @@ func (c *Client) GetUserGroup(ctx context.Context, groupID string) (*UserGroup, 
 
 // UpdateUserGroup updates an existing user group
 func (c *Client) UpdateUserGroup(ctx context.Context, groupID string, group *UserGroupCreateRequest) (*UserGroup, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/admin/user-groups/"+groupID, group)
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/user-groups/"+groupID, group)
 	if err != nil {
 		return nil, err
 	}

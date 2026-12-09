@@ -34,18 +34,7 @@ type OIDCClient struct {
 	IsGroupRestricted                   bool                  `json:"isGroupRestricted"`
 	Credentials                         OIDCClientCredentials `json:"credentials"`
 	AllowedUserGroups                   []UserGroup           `json:"allowedUserGroups,omitempty"`
-	AllowedUserGroupsCount              int64                 `json:"allowedUserGroupsCount,omitempty"`
-
-	// Settings the provider does not expose as attributes. They are read so
-	// that an update can send them back unchanged; the update endpoint
-	// replaces the client in full and resets anything omitted.
-	Description                 string  `json:"description"`
-	SkipConsent                 bool    `json:"skipConsent"`
-	AccessTokenDurationMinutes  int64   `json:"accessTokenDurationMinutes,omitempty"`
-	RefreshTokenDurationMinutes int64   `json:"refreshTokenDurationMinutes,omitempty"`
-	HasDarkLogo                 bool    `json:"hasDarkLogo,omitempty"`
-	LogoURL                     *string `json:"logoUrl,omitempty"`
-	DarkLogoURL                 *string `json:"darkLogoUrl,omitempty"`
+	HasDarkLogo                         bool                  `json:"hasDarkLogo,omitempty"`
 
 	// Secret Pocket ID generates on create when autoCreateClientSecret is
 	// enabled. Only present in the create response.
@@ -54,7 +43,7 @@ type OIDCClient struct {
 
 // OIDCClientCredentials represents federated identity credentials for an OIDC client
 type OIDCClientCredentials struct {
-	FederatedIdentities []OIDCClientFederatedIdentity `json:"federatedIdentities,omitempty"`
+	FederatedIdentities []OIDCClientFederatedIdentity `json:"federatedIdentities"`
 }
 
 // OIDCClientFederatedIdentity represents a federated identity configuration
@@ -70,25 +59,17 @@ type OIDCClientCreateRequest struct {
 	Name                                string                `json:"name"`
 	ClientID                            *string               `json:"id,omitempty"`
 	CallbackURLs                        []string              `json:"callbackURLs"`
-	LogoutCallbackURLs                  []string              `json:"logoutCallbackURLs,omitempty"`
+	LogoutCallbackURLs                  []string              `json:"logoutCallbackURLs"`
 	IsPublic                            bool                  `json:"isPublic"`
-	RequiresReauthentication            bool                  `json:"requiresReauthentication,omitempty"`
+	RequiresReauthentication            bool                  `json:"requiresReauthentication"`
 	RequiresPushedAuthorizationRequests bool                  `json:"requiresPushedAuthorizationRequests"`
-	LaunchURL                           *string               `json:"launchURL,omitempty"`
+	LaunchURL                           *string               `json:"launchURL"`
 	PkceEnabled                         bool                  `json:"pkceEnabled"`
 	IsGroupRestricted                   bool                  `json:"isGroupRestricted"`
 	Credentials                         OIDCClientCredentials `json:"credentials"`
 
-	// Carried through from the current server state on update. See the
-	// matching fields on OIDCClient.
-	Description                 string  `json:"description"`
-	SkipConsent                 bool    `json:"skipConsent"`
-	AccessTokenDurationMinutes  int64   `json:"accessTokenDurationMinutes,omitempty"`
-	RefreshTokenDurationMinutes int64   `json:"refreshTokenDurationMinutes,omitempty"`
-	HasLogo                     bool    `json:"hasLogo,omitempty"`
-	HasDarkLogo                 bool    `json:"hasDarkLogo,omitempty"`
-	LogoURL                     *string `json:"logoUrl,omitempty"`
-	DarkLogoURL                 *string `json:"darkLogoUrl,omitempty"`
+	LogoURL     *string `json:"logoUrl,omitempty"`
+	DarkLogoURL *string `json:"darkLogoUrl,omitempty"`
 }
 
 // ClientSecretRequest represents an optional request body for setting a custom

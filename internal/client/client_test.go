@@ -186,7 +186,7 @@ func TestClient_UpdateClient(t *testing.T) {
 	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "PUT", r.Method)
+		assert.Equal(t, "PATCH", r.Method)
 		assert.Equal(t, "/api/admin/clients/test-client-id", r.URL.Path)
 		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
 
@@ -218,6 +218,32 @@ func TestClient_UpdateClient(t *testing.T) {
 	result, err := c.UpdateClient(t.Context(), "test-client-id", updateReq)
 	require.NoError(t, err)
 	assert.Equal(t, expectedClient, result)
+}
+
+// A merge patch only clears a setting it names, so unset settings have to be sent as null
+func TestClient_UpdateClient_SendsUnsetSettingsAsNull(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		for _, key := range []string{"launchURL", "logoutCallbackURLs"} {
+			value, ok := body[key]
+			assert.True(t, ok, "%s is missing from the patch", key)
+			assert.Nil(t, value, key)
+		}
+		assert.Equal(t, map[string]any{"federatedIdentities": nil}, body["credentials"])
+		assert.Equal(t, false, body["requiresReauthentication"])
+		assert.NotContains(t, body, "logoUrl")
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"test-client-id"}`))
+	}))
+	defer server.Close()
+
+	c, err := client.NewClient(server.URL, "test-token", false, 30)
+	require.NoError(t, err)
+
+	_, err = c.UpdateClient(t.Context(), "test-client-id", &client.OIDCClientCreateRequest{Name: "Client"})
+	require.NoError(t, err)
 }
 
 func TestClient_DeleteClient(t *testing.T) {

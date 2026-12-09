@@ -286,7 +286,7 @@ func TestClient_UpdateUserGroup(t *testing.T) {
 	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "PUT", r.Method)
+		assert.Equal(t, "PATCH", r.Method)
 		assert.Equal(t, "/api/admin/user-groups/test-group-id", r.URL.Path)
 
 		var req client.UserGroupCreateRequest
