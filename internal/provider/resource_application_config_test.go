@@ -87,6 +87,74 @@ func TestAccResourceApplicationConfig_dataSource(t *testing.T) {
 	})
 }
 
+// TestAccResourceApplicationConfig_keepsUnconfiguredSettings checks that creating and updating the resource leave the settings it doesn't configure unchanged
+func TestAccResourceApplicationConfig_keepsUnconfiguredSettings(t *testing.T) {
+	resourceName := "pocketid_application_config.test"
+	appName := "tf-acc-" + acctest.RandString(8)
+
+	// Change a setting the configuration leaves out, as an admin would in the UI
+	setSessionDuration := func(value string) func() {
+		return func() {
+			c, err := testClient()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.UpdateApplicationConfig(context.Background(), map[string]string{"sessionDuration": value}); err != nil {
+				t.Fatalf("setting session duration: %v", err)
+			}
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				PreConfig: setSessionDuration("77"),
+				Config:    testAccResourceApplicationConfigConfig_appName(appName),
+				Check:     checkSessionDuration(resourceName, "77"),
+			},
+			{
+				PreConfig: setSessionDuration("78"),
+				Config:    testAccResourceApplicationConfigConfig_appName(appName + "-2"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "app_name", appName+"-2"),
+					checkSessionDuration(resourceName, "78"),
+				),
+			},
+		},
+	})
+}
+
+// checkSessionDuration asserts the session duration both in the state and in Pocket ID
+func checkSessionDuration(resourceName, want string) resource.TestCheckFunc {
+	return resource.ComposeAggregateTestCheckFunc(
+		resource.TestCheckResourceAttr(resourceName, "session_duration", want),
+		func(*terraform.State) error {
+			c, err := testClient()
+			if err != nil {
+				return err
+			}
+			cfg, err := c.GetApplicationConfig(context.Background())
+			if err != nil {
+				return err
+			}
+			if cfg["sessionDuration"] != want {
+				return fmt.Errorf("session duration in Pocket ID = %q, want %q", cfg["sessionDuration"], want)
+			}
+			return nil
+		},
+	)
+}
+
+func testAccResourceApplicationConfigConfig_appName(appName string) string {
+	return fmt.Sprintf(`
+resource "pocketid_application_config" "test" {
+  app_name = %[1]q
+}
+`, appName)
+}
+
 // TestAccResourceApplicationConfig_smtp checks that a configured SMTP password, which Pocket ID only returns redacted, doesn't show a diff
 func TestAccResourceApplicationConfig_smtp(t *testing.T) {
 	resourceName := "pocketid_application_config.test"
