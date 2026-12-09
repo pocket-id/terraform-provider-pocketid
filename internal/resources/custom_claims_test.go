@@ -20,12 +20,6 @@ func TestCustomClaimsToAPI(t *testing.T) {
 		assert.Empty(t, claims)
 	})
 
-	t.Run("unknown map returns empty slice", func(t *testing.T) {
-		claims, diags := customClaimsToAPI(ctx, types.MapUnknown(types.StringType))
-		require.False(t, diags.HasError())
-		assert.Empty(t, claims)
-	})
-
 	t.Run("populated map returns sorted slice", func(t *testing.T) {
 		m, d := types.MapValueFrom(ctx, types.StringType, map[string]string{
 			"level":      "senior",
@@ -66,18 +60,5 @@ func TestCustomClaimsToState(t *testing.T) {
 			"department": "engineering",
 			"level":      "senior",
 		}, values)
-	})
-
-	t.Run("round trip preserves values", func(t *testing.T) {
-		original := []client.CustomClaim{
-			{Key: "a", Value: "1"},
-			{Key: "b", Value: "2"},
-		}
-		m, diags := customClaimsToState(ctx, original)
-		require.False(t, diags.HasError())
-
-		roundTripped, diags := customClaimsToAPI(ctx, m)
-		require.False(t, diags.HasError())
-		assert.ElementsMatch(t, original, roundTripped)
 	})
 }

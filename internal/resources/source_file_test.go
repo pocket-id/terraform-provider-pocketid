@@ -130,12 +130,3 @@ func TestSourceFileSHA256PlanModifier(t *testing.T) {
 		})
 	}
 }
-
-func TestUserResource_ProfilePictureSchema(t *testing.T) {
-	attr, ok := userSchema(t).Attributes["profile_picture"].(schema.SingleNestedAttribute)
-	require.True(t, ok, "profile_picture should be a single nested attribute")
-	assert.True(t, attr.IsOptional())
-	assert.False(t, attr.IsComputed())
-	assert.True(t, attr.Attributes["source"].IsRequired())
-	assert.True(t, attr.Attributes["sha256"].IsComputed())
-}

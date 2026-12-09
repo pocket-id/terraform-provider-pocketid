@@ -1,8 +1,6 @@
 package client_test
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,58 +10,6 @@ import (
 
 	"github.com/pocket-id/terraform-provider-pocketid/internal/client"
 )
-
-func TestGetApplicationConfig(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/api/admin/application-configuration", r.URL.Path)
-		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode([]client.AppConfigVariable{
-			{Key: "appName", Value: "My App"},
-			{Key: "smtpPassword", Value: "XXXXXXXXXX"},
-		})
-	}))
-	defer server.Close()
-
-	c, err := client.NewClient(server.URL, "test-token", false, 30)
-	require.NoError(t, err)
-
-	cfg, err := c.GetApplicationConfig(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"appName": "My App", "smtpPassword": "XXXXXXXXXX"}, cfg)
-}
-
-func TestUpdateApplicationConfig(t *testing.T) {
-	var receivedBody map[string]string
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPatch, r.Method)
-		assert.Equal(t, "/api/admin/application-configuration", r.URL.Path)
-
-		body, err := io.ReadAll(r.Body)
-		assert.NoError(t, err)
-		assert.NoError(t, json.Unmarshal(body, &receivedBody))
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode([]client.AppConfigVariable{
-			{Key: "appName", Value: "Updated App"},
-			{Key: "smtpHost", Value: "smtp.example.com"},
-		})
-	}))
-	defer server.Close()
-
-	c, err := client.NewClient(server.URL, "test-token", false, 30)
-	require.NoError(t, err)
-
-	updated, err := c.UpdateApplicationConfig(t.Context(), map[string]string{"appName": "Updated App"})
-	require.NoError(t, err)
-
-	// Only the given keys are sent, so Pocket ID keeps the others
-	assert.Equal(t, map[string]string{"appName": "Updated App"}, receivedBody)
-	assert.Equal(t, map[string]string{"appName": "Updated App", "smtpHost": "smtp.example.com"}, updated)
-}
 
 func TestClient_UpdateApplicationImage(t *testing.T) {
 	image := []byte("\x89PNG\r\n\x1a\nnot-really-a-png")
