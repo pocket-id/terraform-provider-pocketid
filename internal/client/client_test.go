@@ -485,12 +485,13 @@ func TestClient_RetryLogic(t *testing.T) {
 
 	c, err := client.NewClient(server.URL, "test-token", false, 30)
 	require.NoError(t, err)
+	waits := client.RecordRetryWaits(t)
 
 	result, err := c.GetClient(t.Context(), "test-client-id")
 	require.NoError(t, err)
-	assert.NotNil(t, result)
 	assert.Equal(t, "test-client-id", result.ID)
-	assert.Equal(t, 3, attempts, "Should have made 3 attempts")
+	assert.Equal(t, 3, attempts)
+	assert.Equal(t, []time.Duration{time.Second, 2 * time.Second}, *waits, "backoff should double after each attempt")
 }
 
 func TestClient_RetryExhaustion(t *testing.T) {
@@ -507,11 +508,13 @@ func TestClient_RetryExhaustion(t *testing.T) {
 
 	c, err := client.NewClient(server.URL, "test-token", false, 30)
 	require.NoError(t, err)
+	waits := client.RecordRetryWaits(t)
 
 	_, err = c.GetClient(t.Context(), "test-client-id")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "request failed after 4 attempts")
 	assert.Equal(t, 4, attempts, "Should have made 4 attempts (initial + 3 retries)")
+	assert.Equal(t, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}, *waits)
 }
 
 func TestClient_NonRetryableError(t *testing.T) {
@@ -855,7 +858,7 @@ func TestClient_RateLimitHandling(t *testing.T) {
 		if attempts < 3 {
 			// Simulate rate limit for first 2 attempts
 			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Retry-After", "1") // 1 second retry
+			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusTooManyRequests)
 			if _, err := fmt.Fprint(w, `{"detail": "Rate limit exceeded"}`); err != nil {
 				t.Fatalf("Failed to write response: %v", err)
@@ -876,17 +879,13 @@ func TestClient_RateLimitHandling(t *testing.T) {
 	c, err := client.NewClient(server.URL, "test-token", false, 30)
 	require.NoError(t, err)
 
-	start := time.Now()
-	result, err := c.GetClient(t.Context(), "test-client-id")
-	elapsed := time.Since(start)
+	waits := client.RecordRetryWaits(t)
 
+	result, err := c.GetClient(t.Context(), "test-client-id")
 	require.NoError(t, err)
-	assert.NotNil(t, result)
 	assert.Equal(t, "test-client-id", result.ID)
-	assert.Equal(t, "Test Client", result.Name)
 	assert.Equal(t, 3, attempts)
-	// Should have waited at least 2 seconds (2 retries with 1 second each)
-	assert.GreaterOrEqual(t, elapsed, 2*time.Second, "Expected at least 2 seconds elapsed, got %v", elapsed)
+	assert.Equal(t, []time.Duration{time.Second, time.Second}, *waits, "Retry-After should replace the exponential backoff")
 }
 
 func TestClient_RateLimitWithoutRetryAfter(t *testing.T) {
@@ -916,12 +915,13 @@ func TestClient_RateLimitWithoutRetryAfter(t *testing.T) {
 	c, err := client.NewClient(server.URL, "test-token", false, 30)
 	require.NoError(t, err)
 
-	result, err := c.GetClient(t.Context(), "test-client-id")
+	waits := client.RecordRetryWaits(t)
 
+	result, err := c.GetClient(t.Context(), "test-client-id")
 	require.NoError(t, err)
-	assert.NotNil(t, result)
 	assert.Equal(t, "test-client-id", result.ID)
 	assert.Equal(t, 2, attempts)
+	assert.Equal(t, []time.Duration{time.Second}, *waits, "without Retry-After the exponential backoff applies")
 }
 
 func TestClient_CreateOneTimeAccessToken(t *testing.T) {

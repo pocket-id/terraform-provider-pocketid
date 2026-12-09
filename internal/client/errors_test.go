@@ -281,7 +281,7 @@ func TestClient_RateLimitWithRetryAfterSeconds(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		attempts++
 		if attempts < 2 {
-			w.Header().Set("Retry-After", "2") // 2 seconds
+			w.Header().Set("Retry-After", "2")
 			w.WriteHeader(http.StatusTooManyRequests)
 			if _, err := fmt.Fprint(w, `{"detail": "Rate limit exceeded"}`); err != nil {
 				t.Fatalf("Failed to write response: %v", err)
@@ -298,16 +298,12 @@ func TestClient_RateLimitWithRetryAfterSeconds(t *testing.T) {
 	c, err := client.NewClient(server.URL, "test-token", false, 30)
 	require.NoError(t, err)
 
-	start := time.Now()
-	result, err := c.GetClient(t.Context(), "test-id")
-	elapsed := time.Since(start)
+	waits := client.RecordRetryWaits(t)
 
+	_, err = c.GetClient(t.Context(), "test-id")
 	require.NoError(t, err)
-	assert.NotNil(t, result)
 	assert.Equal(t, 2, attempts)
-	// Should wait approximately 2 seconds
-	assert.True(t, elapsed >= 1900*time.Millisecond && elapsed <= 2500*time.Millisecond,
-		"Expected wait time around 2 seconds, got %v", elapsed)
+	assert.Equal(t, []time.Duration{2 * time.Second}, *waits)
 }
 
 // Test timeout handling

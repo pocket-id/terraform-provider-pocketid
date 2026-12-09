@@ -82,6 +82,16 @@ func (c *Client) doRequest(ctx context.Context, method, endpoint string, body in
 	return c.doRawRequest(ctx, method, endpoint, contentTypeJSON, jsonBody)
 }
 
+// waitBeforeRetry waits out the backoff unless the context ends first, and is a variable so tests can skip the wait
+var waitBeforeRetry = func(ctx context.Context, backoff time.Duration) error {
+	select {
+	case <-time.After(backoff):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // doRawRequest performs an HTTP request with a pre-encoded body, retrying
 // retryable failures.
 func (c *Client) doRawRequest(ctx context.Context, method, endpoint, contentType string, body []byte) ([]byte, error) {
@@ -113,11 +123,8 @@ func (c *Client) doRawRequest(ctx context.Context, method, endpoint, contentType
 				"backoff": backoff.String(),
 			})
 
-			select {
-			case <-time.After(backoff):
-				// Continue with retry
-			case <-ctx.Done():
-				return nil, fmt.Errorf("context cancelled during retry backoff: %w", ctx.Err())
+			if err := waitBeforeRetry(ctx, backoff); err != nil {
+				return nil, fmt.Errorf("context cancelled during retry backoff: %w", err)
 			}
 		}
 
