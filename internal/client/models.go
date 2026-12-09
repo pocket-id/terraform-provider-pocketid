@@ -120,12 +120,12 @@ type UserCreateRequest struct {
 	ID            string  `json:"id,omitempty"`
 	Username      string  `json:"username"`
 	Email         string  `json:"email"`
-	FirstName     string  `json:"firstName,omitempty"`
-	LastName      string  `json:"lastName,omitempty"`
-	DisplayName   string  `json:"displayName,omitempty"`
+	FirstName     string  `json:"firstName"`
+	LastName      string  `json:"lastName"`
+	DisplayName   string  `json:"displayName"`
 	EmailVerified bool    `json:"emailVerified"`
 	IsAdmin       bool    `json:"isAdmin"`
-	Locale        *string `json:"locale,omitempty"`
+	Locale        *string `json:"locale"`
 	Disabled      bool    `json:"disabled"`
 }
 

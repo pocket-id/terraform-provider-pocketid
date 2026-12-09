@@ -454,12 +454,7 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		EmailVerified: plan.EmailVerified.ValueBool(),
 		IsAdmin:       plan.IsAdmin.ValueBool(),
 		Disabled:      plan.Disabled.ValueBool(),
-	}
-
-	// Handle locale if provided
-	if !plan.Locale.IsNull() {
-		locale := plan.Locale.ValueString()
-		updateReq.Locale = &locale
+		Locale:        plan.Locale.ValueStringPointer(),
 	}
 
 	tflog.Debug(ctx, "Updating user", map[string]any{

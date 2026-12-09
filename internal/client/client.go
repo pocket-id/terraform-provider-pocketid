@@ -522,7 +522,7 @@ func (c *Client) GetUser(ctx context.Context, userID string) (*User, error) {
 
 // UpdateUser updates an existing user
 func (c *Client) UpdateUser(ctx context.Context, userID string, user *UserCreateRequest) (*User, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/admin/users/"+userID, user)
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/users/"+userID, user)
 	if err != nil {
 		return nil, err
 	}
@@ -828,9 +828,9 @@ func (c *Client) GetClientScimServiceProvider(ctx context.Context, clientID stri
 	return &result, nil
 }
 
-// UpdateScimServiceProvider updates an existing SCIM service provider configuration.
+// UpdateScimServiceProvider updates an existing SCIM service provider configuration
 func (c *Client) UpdateScimServiceProvider(ctx context.Context, id string, req *ScimServiceProviderCreateRequest) (*ScimServiceProvider, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/admin/scim/service-provider/"+id, req)
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/scim/service-provider/"+id, req)
 	if err != nil {
 		return nil, err
 	}
