@@ -14,21 +14,9 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	goversion "github.com/hashicorp/go-version"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
-)
-
-// Minimum Pocket ID versions required for certain features.
-const (
-	MinVersionCustomUserID       = "2.12.0"
-	MinVersionCustomClientSecret = "2.12.0"
-
-	// MinVersionClientSecretsEndpoint is the first version that serves the
-	// plural /secrets endpoint, which replaced /secret.
-	MinVersionClientSecretsEndpoint = "2.14.0"
 )
 
 const contentTypeJSON = "application/json"
@@ -38,9 +26,6 @@ type Client struct {
 	baseURL    string
 	apiToken   string
 	httpClient *http.Client
-
-	versionMu     sync.Mutex
-	cachedVersion *goversion.Version
 }
 
 // RateLimitError represents a 429 rate limit error with optional Retry-After information
@@ -83,71 +68,6 @@ func NewClient(baseURL, apiToken string, skipTLSVerify bool, timeout int64) (*Cl
 			Transport: transport,
 		},
 	}, nil
-}
-
-func (c *Client) currentVersion(ctx context.Context) (*goversion.Version, error) {
-	c.versionMu.Lock()
-	defer c.versionMu.Unlock()
-
-	if c.cachedVersion != nil {
-		return c.cachedVersion, nil
-	}
-
-	body, err := c.doRequest(ctx, "GET", "/api/version/current", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var result VersionResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("error unmarshaling response: %w", err)
-	}
-
-	v, err := goversion.NewVersion(result.CurrentVersion)
-	if err != nil {
-		return nil, fmt.Errorf("error parsing Pocket ID version %q: %w", result.CurrentVersion, err)
-	}
-
-	c.cachedVersion = v
-	return v, nil
-}
-
-func (c *Client) RequireMinVersion(ctx context.Context, feature, minVersion string) error {
-	current, err := c.currentVersion(ctx)
-	if err != nil {
-		return fmt.Errorf(
-			"could not determine the connected Pocket ID version to verify compatibility with %s (requires Pocket ID >= %s): %w",
-			feature, minVersion, err,
-		)
-	}
-
-	min, err := goversion.NewVersion(minVersion)
-	if err != nil {
-		return fmt.Errorf("invalid minimum version %q: %w", minVersion, err)
-	}
-
-	if current.LessThan(min) {
-		return fmt.Errorf(
-			"%s requires Pocket ID >= %s, but the connected instance is running %s",
-			feature, minVersion, current.Original(),
-		)
-	}
-
-	return nil
-}
-
-// usesClientSecretsEndpoint reports whether the connected instance serves the
-// plural /secrets endpoint that replaced /secret in 2.14.0. When the version
-// cannot be determined, because /api/version/current only exists since 2.3.0 or
-// because the instance reports a non-semver version, fall back to the legacy
-// endpoint.
-func (c *Client) usesClientSecretsEndpoint(ctx context.Context) bool {
-	current, err := c.currentVersion(ctx)
-	if err != nil {
-		return false
-	}
-
-	return !current.LessThan(goversion.Must(goversion.NewVersion(MinVersionClientSecretsEndpoint)))
 }
 
 // doRequest performs an HTTP request to the Pocket ID API
@@ -508,20 +428,12 @@ func (c *Client) UpdateClientAllowedUserGroups(ctx context.Context, clientID str
 	return err
 }
 
-// GenerateClientSecret sets the secret for an OIDC client.
+// GenerateClientSecret adds a secret to an OIDC client.
 // The secret is optional and a random secret is generated if it is left empty.
-//
-// The returned ID identifies the created secret so it can be revoked later. It
-// is empty on Pocket ID before 2.14.0, where the singular endpoint replaced the
-// client's only secret and there is nothing to revoke.
+// The returned ID identifies the created secret so it can be revoked later.
 func (c *Client) GenerateClientSecret(ctx context.Context, clientID string, secret string) (ClientSecretResponse, error) {
-	endpoint := fmt.Sprintf("/api/admin/clients/%s/secret", clientID)
-	if c.usesClientSecretsEndpoint(ctx) {
-		endpoint += "s"
-	}
-
 	req := ClientSecretRequest{Secret: secret}
-	body, err := c.doRequest(ctx, "POST", endpoint, req)
+	body, err := c.doRequest(ctx, "POST", fmt.Sprintf("/api/admin/clients/%s/secrets", clientID), req)
 	if err != nil {
 		return ClientSecretResponse{}, err
 	}
@@ -536,7 +448,7 @@ func (c *Client) GenerateClientSecret(ctx context.Context, clientID string, secr
 
 // DeleteClientSecret revokes a single secret of an OIDC client. A secret that
 // is already gone is not an error: it may have been revoked in the Pocket ID
-// UI. Only available from Pocket ID 2.14.0.
+// UI.
 func (c *Client) DeleteClientSecret(ctx context.Context, clientID, secretID string) error {
 	_, err := c.doRequest(ctx, "DELETE", fmt.Sprintf("/api/admin/clients/%s/secrets/%s", clientID, secretID), nil)
 	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
@@ -556,7 +468,6 @@ func (c *Client) DeleteClientLogo(ctx context.Context, clientID string, light bo
 }
 
 // ListClientSecrets returns the secrets of an OIDC client without their values.
-// Only available from Pocket ID 2.14.0.
 func (c *Client) ListClientSecrets(ctx context.Context, clientID string) ([]ClientSecret, error) {
 	body, err := c.doRequest(ctx, "GET", fmt.Sprintf("/api/admin/clients/%s/secrets", clientID), nil)
 	if err != nil {
@@ -569,12 +480,6 @@ func (c *Client) ListClientSecrets(ctx context.Context, clientID string) ([]Clie
 	}
 
 	return result, nil
-}
-
-// SupportsClientSecretRevocation reports whether the connected instance exposes
-// the per-secret endpoints needed to revoke a superseded secret.
-func (c *Client) SupportsClientSecretRevocation(ctx context.Context) bool {
-	return c.usesClientSecretsEndpoint(ctx)
 }
 
 // User methods

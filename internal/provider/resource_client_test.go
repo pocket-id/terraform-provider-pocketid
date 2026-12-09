@@ -508,9 +508,7 @@ func TestAccResourceClient_requiresPushedAuthorizationRequests(t *testing.T) {
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
-			// Set PAR to true. On Pocket ID <= v2.8.0 the API does not echo the
-			// field, so the provider preserves the configured value (no
-			// inconsistent-result error, no perpetual diff).
+			// Set PAR to true
 			{
 				Config: testAccResourceClientConfig_par("par-client", true),
 				Check: resource.ComposeAggregateTestCheckFunc(
@@ -710,10 +708,8 @@ func TestAccResourceClient_preservesUnmanagedFields(t *testing.T) {
 	})
 }
 
-// TestAccResourceClient_secretRotationRevokesPrevious checks that rotating
-// client_secret revokes the secret it replaced. From Pocket ID 2.14.0 the
-// create-secret endpoint is additive, so without an explicit revoke the old
-// secret stays usable indefinitely.
+// TestAccResourceClient_secretRotationRevokesPrevious checks that rotating client_secret revokes the secret it replaced
+// The create-secret endpoint is additive, so without an explicit revoke the old secret stays usable indefinitely
 func TestAccResourceClient_secretRotationRevokesPrevious(t *testing.T) {
 	resourceName := "pocketid_client.test"
 	initialSecret := "revoke-initial-0123456789abcdef"

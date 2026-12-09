@@ -19,23 +19,16 @@ type PaginatedResponse[T any] struct {
 	Pagination PaginationInfo `json:"pagination"`
 }
 
-// VersionResponse represents the response from GET /api/version/current.
-type VersionResponse struct {
-	CurrentVersion string `json:"currentVersion"`
-}
-
 // OIDCClient represents an OIDC client in Pocket ID
 type OIDCClient struct {
-	ID                       string   `json:"id,omitempty"`
-	Name                     string   `json:"name"`
-	HasLogo                  bool     `json:"hasLogo,omitempty"`
-	CallbackURLs             []string `json:"callbackURLs"`
-	LogoutCallbackURLs       []string `json:"logoutCallbackURLs,omitempty"`
-	IsPublic                 bool     `json:"isPublic"`
-	RequiresReauthentication bool     `json:"requiresReauthentication,omitempty"`
-	// Pointer so an absent field (Pocket ID <= v2.8.0, which has no PAR support)
-	// is distinguishable from an explicit false.
-	RequiresPushedAuthorizationRequests *bool                 `json:"requiresPushedAuthorizationRequests,omitempty"`
+	ID                                  string                `json:"id,omitempty"`
+	Name                                string                `json:"name"`
+	HasLogo                             bool                  `json:"hasLogo,omitempty"`
+	CallbackURLs                        []string              `json:"callbackURLs"`
+	LogoutCallbackURLs                  []string              `json:"logoutCallbackURLs,omitempty"`
+	IsPublic                            bool                  `json:"isPublic"`
+	RequiresReauthentication            bool                  `json:"requiresReauthentication,omitempty"`
+	RequiresPushedAuthorizationRequests bool                  `json:"requiresPushedAuthorizationRequests"`
 	LaunchURL                           string                `json:"launchURL,omitempty"`
 	PkceEnabled                         bool                  `json:"pkceEnabled"`
 	IsGroupRestricted                   bool                  `json:"isGroupRestricted"`
@@ -54,8 +47,8 @@ type OIDCClient struct {
 	LogoURL                     *string `json:"logoUrl,omitempty"`
 	DarkLogoURL                 *string `json:"darkLogoUrl,omitempty"`
 
-	// Secret Pocket ID generates on create when autoCreateOidcClientSecret is
-	// enabled (after v2.16.0). Only present in the create response.
+	// Secret Pocket ID generates on create when autoCreateClientSecret is
+	// enabled. Only present in the create response.
 	CreatedSecret *ClientSecretResponse `json:"createdSecret,omitempty"`
 }
 
@@ -105,8 +98,6 @@ type ClientSecretRequest struct {
 }
 
 // ClientSecretResponse represents the response when generating a client secret.
-// ID is only returned by the plural /secrets endpoint, added in Pocket ID
-// 2.14.0, and is empty on older instances.
 type ClientSecretResponse struct {
 	ID     string `json:"id"`
 	Secret string `json:"secret"`

@@ -171,9 +171,7 @@ func (r *clientResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"client_secret_id": schema.StringAttribute{
 				Description: "Identifier of the client secret currently tracked by Terraform, used to revoke the " +
-					"previous secret when client_secret is rotated. Empty on Pocket ID versions before 2.14.0, " +
-					"which keep only one secret per client. Resources created before this attribute existed do " +
-					"not revoke their previous secret on the first rotation; revoke it in the Pocket ID UI.",
+					"previous secret when client_secret is rotated.",
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
 					clientSecretIDPlanModifier{},
@@ -209,8 +207,7 @@ func (r *clientResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"requires_pushed_authorization_requests": schema.BoolAttribute{
 				Description: "Whether this client requires Pushed Authorization Requests (PAR, RFC 9126). Defaults to false. " +
-					"Applies to confidential clients only — Pocket ID coerces this to false for public clients (is_public = true). " +
-					"Enforced only by Pocket ID versions that support PAR (v2.9.0+); on older versions the value is stored in state but not enforced.",
+					"Applies to confidential clients only — Pocket ID coerces this to false for public clients (is_public = true).",
 				Optional: true,
 				Computed: true,
 				Default:  booldefault.StaticBool(false),
@@ -336,18 +333,6 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 
-	// Check version compatibility before making any API calls.
-	if !plan.IsPublic.ValueBool() && !plan.ClientSecret.IsNull() && !plan.ClientSecret.IsUnknown() {
-		if err := r.client.RequireMinVersion(ctx, "setting a custom client_secret", client.MinVersionCustomClientSecret); err != nil {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("client_secret"),
-				"Pocket ID version too old",
-				err.Error(),
-			)
-			return
-		}
-	}
-
 	// Convert from Terraform types to Go types
 	var callbackURLs []string
 	diags = plan.CallbackURLs.ElementsAs(ctx, &callbackURLs, false)
@@ -395,11 +380,7 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 	plan.RequiresReauthentication = apiModel.RequiresReauthentication
 	plan.FederatedIdentities = apiModel.FederatedIdentities
 	plan.LaunchURL = apiModel.LaunchURL
-	// Preserve the configured PAR value when the server does not return the field
-	// (Pocket ID <= v2.8.0). Only override from the API when it is present.
-	if clientResp.RequiresPushedAuthorizationRequests != nil {
-		plan.RequiresPushedAuthorizationRequests = types.BoolValue(*clientResp.RequiresPushedAuthorizationRequests)
-	}
+	plan.RequiresPushedAuthorizationRequests = types.BoolValue(clientResp.RequiresPushedAuthorizationRequests)
 
 	// Generate client secret for non-public clients
 	if !plan.IsPublic.ValueBool() {
@@ -516,14 +497,7 @@ func (r *clientResource) Read(ctx context.Context, req resource.ReadRequest, res
 	state.HasLogo = types.BoolValue(clientResp.HasLogo)
 	state.HasDarkLogo = types.BoolValue(clientResp.HasDarkLogo)
 	state.RequiresReauthentication = types.BoolValue(clientResp.RequiresReauthentication)
-	// Only refresh PAR from the API when the server returns the field; otherwise
-	// preserve the existing state value (Pocket ID <= v2.8.0 omits it). On import
-	// there is no prior value, so fall back to the default of false.
-	if clientResp.RequiresPushedAuthorizationRequests != nil {
-		state.RequiresPushedAuthorizationRequests = types.BoolValue(*clientResp.RequiresPushedAuthorizationRequests)
-	} else if state.RequiresPushedAuthorizationRequests.IsNull() || state.RequiresPushedAuthorizationRequests.IsUnknown() {
-		state.RequiresPushedAuthorizationRequests = types.BoolValue(false)
-	}
+	state.RequiresPushedAuthorizationRequests = types.BoolValue(clientResp.RequiresPushedAuthorizationRequests)
 	state.FederatedIdentities = federatedIdentitiesToList(ctx, clientResp.Credentials.FederatedIdentities)
 	if clientResp.LaunchURL != "" {
 		state.LaunchURL = types.StringValue(clientResp.LaunchURL)
@@ -723,10 +697,7 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 	plan.HasDarkLogo = logoFlag(plan.DarkLogoURL, state.DarkLogoURL, clientResp.HasDarkLogo)
 	plan.RequiresReauthentication = types.BoolValue(clientResp.RequiresReauthentication)
 	plan.FederatedIdentities = federatedIdentitiesToList(ctx, clientResp.Credentials.FederatedIdentities)
-	// Preserve the configured PAR value unless the server returns the field.
-	if clientResp.RequiresPushedAuthorizationRequests != nil {
-		plan.RequiresPushedAuthorizationRequests = types.BoolValue(*clientResp.RequiresPushedAuthorizationRequests)
-	}
+	plan.RequiresPushedAuthorizationRequests = types.BoolValue(clientResp.RequiresPushedAuthorizationRequests)
 	if clientResp.LaunchURL != "" {
 		plan.LaunchURL = types.StringValue(clientResp.LaunchURL)
 	} else {
@@ -785,14 +756,6 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 	// the secret via the API.
 	if !plan.ClientSecret.IsNull() && !plan.ClientSecret.IsUnknown() &&
 		plan.ClientSecret.ValueString() != state.ClientSecret.ValueString() {
-		if err := r.client.RequireMinVersion(ctx, "setting a custom client_secret", client.MinVersionCustomClientSecret); err != nil {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("client_secret"),
-				"Pocket ID version too old",
-				err.Error(),
-			)
-			return
-		}
 		tflog.Debug(ctx, "Rotating client secret", map[string]any{
 			"id": plan.ID.ValueString(),
 		})
@@ -813,7 +776,7 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 		// itself succeeded, and erroring here would lose the new secret's ID
 		// and make the next rotation unable to clean up either.
 		previousID := state.ClientSecretID
-		if r.client.SupportsClientSecretRevocation(ctx) && !previousID.IsNull() && previousID.ValueString() != "" {
+		if !previousID.IsNull() && previousID.ValueString() != "" {
 			if err := r.client.DeleteClientSecret(ctx, plan.ID.ValueString(), previousID.ValueString()); err != nil {
 				resp.Diagnostics.AddWarning(
 					"Previous client secret was not revoked",

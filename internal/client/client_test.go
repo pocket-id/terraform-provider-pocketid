@@ -374,78 +374,6 @@ func TestClient_ListUsers_StopsWhenPaginationIsIgnored(t *testing.T) {
 	assert.Equal(t, 2, requests)
 }
 
-func TestClient_GenerateClientSecret(t *testing.T) {
-	expectedSecret := "new-client-secret-123" //nolint:gosec // G101 false positive: test fixture, not a credential
-
-	tests := []struct {
-		name             string
-		currentVersion   string
-		versionStatus    int
-		customSecret     string
-		expectedEndpoint string
-	}{
-		{"1.0", "1.0", http.StatusOK, "", "/secret"},
-		{"2.2.0", "2.2.0", http.StatusOK, "", "/secret"},
-		{"2.13", "2.13", http.StatusOK, "", "/secret"},
-		{"2.13.9", "2.13.9", http.StatusOK, "", "/secret"},
-		{"2.14.0", "2.14.0", http.StatusOK, "", "/secrets"},
-		{"2.14.1", "2.14.1", http.StatusOK, "", "/secrets"},
-		{"2.14.0 with custom secret", "2.14.0", http.StatusOK, "custom-secret-value", "/secrets"},
-		// Pocket ID reports "unknown" when it is not built with version information.
-		{"unparsable version", "unknown", http.StatusOK, "", "/secret"},
-		// The /api/version/current endpoint was only added in 2.3.0.
-		{"version endpoint missing", "", http.StatusNotFound, "", "/secret"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			expectedPath := "/api/admin/clients/test-client-id" + tt.expectedEndpoint
-
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/api/version/current":
-					assert.Equal(t, "GET", r.Method)
-					if tt.versionStatus != http.StatusOK {
-						w.WriteHeader(tt.versionStatus)
-						return
-					}
-
-					w.Header().Set("Content-Type", "application/json")
-					if err := json.NewEncoder(w).Encode(map[string]string{"currentVersion": tt.currentVersion}); err != nil {
-						t.Errorf("Failed to encode response: %v", err)
-					}
-				case expectedPath:
-					assert.Equal(t, "POST", r.Method)
-
-					bodyBytes, err := io.ReadAll(r.Body)
-					assert.NoError(t, err)
-					if len(bodyBytes) > 0 {
-						var req client.ClientSecretRequest
-						assert.NoError(t, json.Unmarshal(bodyBytes, &req))
-						assert.Equal(t, tt.customSecret, req.Secret)
-					}
-
-					w.Header().Set("Content-Type", "application/json")
-					if err := json.NewEncoder(w).Encode(map[string]string{"secret": expectedSecret}); err != nil {
-						t.Errorf("Failed to encode response: %v", err)
-					}
-				default:
-					t.Errorf("Unexpected request path: %s", r.URL.Path)
-					w.WriteHeader(http.StatusNotFound)
-				}
-			}))
-			defer server.Close()
-
-			c, err := client.NewClient(server.URL, "test-token", false, 30)
-			require.NoError(t, err)
-
-			secret, err := c.GenerateClientSecret(t.Context(), "test-client-id", tt.customSecret)
-			require.NoError(t, err)
-			assert.Equal(t, expectedSecret, secret.Secret)
-		})
-	}
-}
-
 func TestClient_ErrorHandling(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -1161,70 +1089,21 @@ func TestClient_DeleteScimServiceProvider(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-func TestClient_RequireMinVersion(t *testing.T) {
-	tests := []struct {
-		name           string
-		currentVersion string
-		minVersion     string
-		wantErr        bool
-		errContains    string
-	}{
-		{
-			name:           "current version equals minimum",
-			currentVersion: "2.12.0",
-			minVersion:     "2.12.0",
-			wantErr:        false,
-		},
-		{
-			name:           "current version exceeds minimum",
-			currentVersion: "2.13.0",
-			minVersion:     "2.12.0",
-			wantErr:        false,
-		},
-		{
-			name:           "current version below minimum",
-			currentVersion: "2.11.0",
-			minVersion:     "2.12.0",
-			wantErr:        true,
-			errContains:    "requires Pocket ID >= 2.12.0",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				assert.Equal(t, "GET", r.Method)
-				assert.Equal(t, "/api/version/current", r.URL.Path)
-				w.Header().Set("Content-Type", "application/json")
-				if err := json.NewEncoder(w).Encode(map[string]string{"currentVersion": tt.currentVersion}); err != nil {
-					t.Fatalf("Failed to encode response: %v", err)
-				}
-			}))
-			defer server.Close()
-
-			c, err := client.NewClient(server.URL, "test-token", false, 30)
-			require.NoError(t, err)
-
-			err = c.RequireMinVersion(t.Context(), "test feature", tt.minVersion)
-			if tt.wantErr {
-				require.Error(t, err)
-				if tt.errContains != "" {
-					assert.Contains(t, err.Error(), tt.errContains)
-				}
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
-}
-
-func TestClient_RequireMinVersion_CachesResult(t *testing.T) {
-	requestCount := 0
+func TestClient_GenerateClientSecret(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requestCount++
+		assert.Equal(t, "POST", r.Method)
+		assert.Equal(t, "/api/admin/clients/test-client-id/secrets", r.URL.Path)
+
+		var req client.ClientSecretRequest
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		assert.Equal(t, "custom-secret-value", req.Secret)
+
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(map[string]string{"currentVersion": "2.12.0"}); err != nil {
-			t.Fatalf("Failed to encode response: %v", err)
+		if err := json.NewEncoder(w).Encode(map[string]string{
+			"id":     "secret-abc",
+			"secret": "value-123",
+		}); err != nil {
+			t.Errorf("Failed to encode response: %v", err)
 		}
 	}))
 	defer server.Close()
@@ -1232,57 +1111,7 @@ func TestClient_RequireMinVersion_CachesResult(t *testing.T) {
 	c, err := client.NewClient(server.URL, "test-token", false, 30)
 	require.NoError(t, err)
 
-	require.NoError(t, c.RequireMinVersion(t.Context(), "feature A", "2.12.0"))
-	require.NoError(t, c.RequireMinVersion(t.Context(), "feature B", "2.10.0"))
-
-	assert.Equal(t, 1, requestCount, "the version endpoint should only be queried once and then cached")
-}
-
-func TestClient_RequireMinVersion_VersionEndpointError(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		if err := json.NewEncoder(w).Encode(map[string]string{"detail": "You are not signed in"}); err != nil {
-			t.Fatalf("Failed to encode response: %v", err)
-		}
-	}))
-	defer server.Close()
-
-	c, err := client.NewClient(server.URL, "test-token", false, 30)
-	require.NoError(t, err)
-
-	err = c.RequireMinVersion(t.Context(), "test feature", "2.12.0")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "could not determine")
-}
-
-func TestClient_GenerateClientSecret_ReturnsID(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/version/current":
-			w.Header().Set("Content-Type", "application/json")
-			if err := json.NewEncoder(w).Encode(map[string]string{"currentVersion": "2.16.0"}); err != nil {
-				t.Errorf("Failed to encode response: %v", err)
-			}
-		case "/api/admin/clients/test-client-id/secrets":
-			assert.Equal(t, "POST", r.Method)
-			w.Header().Set("Content-Type", "application/json")
-			if err := json.NewEncoder(w).Encode(map[string]string{
-				"id":     "secret-abc",
-				"secret": "value-123",
-			}); err != nil {
-				t.Errorf("Failed to encode response: %v", err)
-			}
-		default:
-			t.Errorf("Unexpected request path: %s", r.URL.Path)
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer server.Close()
-
-	c, err := client.NewClient(server.URL, "test-token", false, 30)
-	require.NoError(t, err)
-
-	got, err := c.GenerateClientSecret(t.Context(), "test-client-id", "")
+	got, err := c.GenerateClientSecret(t.Context(), "test-client-id", "custom-secret-value")
 	require.NoError(t, err)
 	assert.Equal(t, "secret-abc", got.ID)
 	assert.Equal(t, "value-123", got.Secret)

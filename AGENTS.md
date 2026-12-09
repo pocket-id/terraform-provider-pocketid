@@ -28,7 +28,7 @@ make test-env-stop
 ## Critical gotchas
 
 - **Acceptance tests need the `acc` build tag and `-p 1`.** All packages share one Pocket ID instance, so running them in parallel makes tests see each other's resources.
-- **Gate features on the Pocket ID version.** The provider supports older Pocket ID versions, so anything that needs a newer one calls `RequireMinVersion` with a `MinVersion*` constant from `internal/client/client.go`.
+- **Only Pocket ID v3 is supported.** Provider 2.x stays the release line for Pocket ID v2, so don't add fallbacks for older API versions.
 - **Updates must not reset settings the provider doesn't manage.** Pocket ID's update endpoints replace the whole object, so read the current object first and copy over what the schema doesn't expose, like `preserveUnmanagedClientFields` does for OIDC clients.
 
 ## Coding Style Guidelines
