@@ -101,10 +101,16 @@ func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"first_name": schema.StringAttribute{
 				Description: "The first name of the user.",
 				Optional:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
 			},
 			"last_name": schema.StringAttribute{
 				Description: "The last name of the user.",
 				Optional:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
 			},
 			"display_name": schema.StringAttribute{
 				Description: "The display name of the user. Computed from first and last name if not set.",
@@ -252,8 +258,8 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 	plan.ID = types.StringValue(userResp.ID)
 	plan.Username = types.StringValue(userResp.Username)
 	plan.Email = types.StringValue(userResp.Email)
-	plan.FirstName = types.StringValue(userResp.FirstName)
-	plan.LastName = types.StringValue(userResp.LastName)
+	plan.FirstName = optionalString(userResp.FirstName)
+	plan.LastName = optionalString(userResp.LastName)
 	plan.DisplayName = types.StringValue(userResp.DisplayName)
 	plan.EmailVerified = types.BoolValue(userResp.EmailVerified)
 	plan.IsAdmin = types.BoolValue(userResp.IsAdmin)
@@ -367,8 +373,8 @@ func (r *userResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	// Update state from API response
 	state.Username = types.StringValue(userResp.Username)
 	state.Email = types.StringValue(userResp.Email)
-	state.FirstName = types.StringValue(userResp.FirstName)
-	state.LastName = types.StringValue(userResp.LastName)
+	state.FirstName = optionalString(userResp.FirstName)
+	state.LastName = optionalString(userResp.LastName)
 	state.DisplayName = types.StringValue(userResp.DisplayName)
 	state.EmailVerified = types.BoolValue(userResp.EmailVerified)
 	state.IsAdmin = types.BoolValue(userResp.IsAdmin)
@@ -474,8 +480,8 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	// Update state values from API response
 	plan.Username = types.StringValue(userResp.Username)
 	plan.Email = types.StringValue(userResp.Email)
-	plan.FirstName = types.StringValue(userResp.FirstName)
-	plan.LastName = types.StringValue(userResp.LastName)
+	plan.FirstName = optionalString(userResp.FirstName)
+	plan.LastName = optionalString(userResp.LastName)
 	plan.DisplayName = types.StringValue(userResp.DisplayName)
 	plan.EmailVerified = types.BoolValue(userResp.EmailVerified)
 	plan.IsAdmin = types.BoolValue(userResp.IsAdmin)
