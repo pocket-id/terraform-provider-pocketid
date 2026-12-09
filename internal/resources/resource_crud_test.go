@@ -312,25 +312,25 @@ func TestClientResource_APIErrors(t *testing.T) {
 		{
 			name:          "BadRequest",
 			statusCode:    http.StatusBadRequest,
-			responseBody:  `{"error": "Invalid client name"}`,
+			responseBody:  `{"detail": "Invalid client name"}`,
 			expectedError: "Invalid client name",
 		},
 		{
 			name:          "Unauthorized",
 			statusCode:    http.StatusUnauthorized,
-			responseBody:  `{"error": "Invalid API token"}`,
+			responseBody:  `{"detail": "Invalid API token"}`,
 			expectedError: "Invalid API token",
 		},
 		{
 			name:          "NotFound",
 			statusCode:    http.StatusNotFound,
-			responseBody:  `{"error": "Client not found"}`,
+			responseBody:  `{"detail": "Client not found"}`,
 			expectedError: "Client not found",
 		},
 		{
 			name:          "InternalServerError",
 			statusCode:    http.StatusInternalServerError,
-			responseBody:  `{"error": "Internal server error"}`,
+			responseBody:  `{"detail": "Internal server error"}`,
 			expectedError: "Internal server error",
 		},
 	}
@@ -360,7 +360,7 @@ func TestClientResource_APIErrors(t *testing.T) {
 func TestUserResource_APIErrors(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusConflict)
-		_, _ = w.Write([]byte(`{"error": "Username already exists"}`))
+		_, _ = w.Write([]byte(`{"detail": "Username already exists"}`))
 	})
 
 	testClient := createMockServer(t, handler)
@@ -379,7 +379,7 @@ func TestUserResource_APIErrors(t *testing.T) {
 func TestGroupResource_APIErrors(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusConflict)
-		_, _ = w.Write([]byte(`{"error": "Group name already exists"}`))
+		_, _ = w.Write([]byte(`{"detail": "Group name already exists"}`))
 	})
 
 	testClient := createMockServer(t, handler)

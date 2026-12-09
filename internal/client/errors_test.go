@@ -283,7 +283,7 @@ func TestClient_RateLimitWithRetryAfterSeconds(t *testing.T) {
 		if attempts < 2 {
 			w.Header().Set("Retry-After", "2") // 2 seconds
 			w.WriteHeader(http.StatusTooManyRequests)
-			if _, err := fmt.Fprint(w, `{"error": "Rate limit exceeded"}`); err != nil {
+			if _, err := fmt.Fprint(w, `{"detail": "Rate limit exceeded"}`); err != nil {
 				t.Fatalf("Failed to write response: %v", err)
 			}
 			return
@@ -395,7 +395,7 @@ func TestClient_NonRetryableErrors(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				attempts++
 				w.WriteHeader(tc.statusCode)
-				if _, err := fmt.Fprintf(w, `{"error": "Error %d"}`, tc.statusCode); err != nil {
+				if _, err := fmt.Fprintf(w, `{"detail": "Error %d"}`, tc.statusCode); err != nil {
 					t.Fatalf("Failed to write response: %v", err)
 				}
 			}))

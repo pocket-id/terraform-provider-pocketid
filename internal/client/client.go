@@ -350,39 +350,25 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 		"body": string(respBody),
 	})
 
-	// Check for errors
+	// Report the detail of a problem response, falling back to the raw body when there is none
 	if resp.StatusCode >= 400 {
-		var errResp ErrorResponse
-		if err := json.Unmarshal(respBody, &errResp); err != nil {
-			tflog.Error(ctx, "API Error Response", map[string]interface{}{
-				"status_code": resp.StatusCode,
-				"raw_body":    string(respBody),
-			})
-			// Handle rate limit errors with Retry-After header
-			if resp.StatusCode == http.StatusTooManyRequests {
-				retryAfter := resp.Header.Get("Retry-After")
-				return nil, &RateLimitError{
-					StatusCode: resp.StatusCode,
-					Message:    string(respBody),
-					RetryAfter: retryAfter,
-				}
-			}
-			return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(respBody))
+		message := string(respBody)
+		var problem ProblemDetails
+		if json.Unmarshal(respBody, &problem) == nil && problem.Detail != "" {
+			message = problem.Detail
 		}
 		tflog.Error(ctx, "API Error", map[string]interface{}{
 			"status_code": resp.StatusCode,
-			"error":       errResp.Error,
+			"error":       message,
 		})
-		// Handle rate limit errors with Retry-After header
 		if resp.StatusCode == http.StatusTooManyRequests {
-			retryAfter := resp.Header.Get("Retry-After")
 			return nil, &RateLimitError{
 				StatusCode: resp.StatusCode,
-				Message:    errResp.Error,
-				RetryAfter: retryAfter,
+				Message:    message,
+				RetryAfter: resp.Header.Get("Retry-After"),
 			}
 		}
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, errResp.Error)
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, message)
 	}
 
 	return respBody, nil

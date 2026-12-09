@@ -1,9 +1,8 @@
 package client
 
-// ErrorResponse represents an error response from the Pocket ID API
-type ErrorResponse struct {
-	Error   string `json:"error"`
-	Message string `json:"message,omitempty"`
+// ProblemDetails is the RFC 9457 body Pocket ID describes an error with
+type ProblemDetails struct {
+	Detail string `json:"detail"`
 }
 
 // PaginationInfo represents pagination metadata

@@ -51,7 +51,7 @@ func TestClient_GetUser(t *testing.T) {
 func TestClient_GetUser_Error(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
-		if _, err := fmt.Fprint(w, `{"error": "User not found"}`); err != nil {
+		if _, err := fmt.Fprint(w, `{"detail": "User not found"}`); err != nil {
 			t.Fatalf("Failed to write response: %v", err)
 		}
 	}))
@@ -131,7 +131,7 @@ func TestClient_DeleteUser(t *testing.T) {
 func TestClient_DeleteUser_Error(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
-		if _, err := fmt.Fprint(w, `{"error": "Insufficient permissions"}`); err != nil {
+		if _, err := fmt.Fprint(w, `{"detail": "Insufficient permissions"}`); err != nil {
 			t.Fatalf("Failed to write response: %v", err)
 		}
 	}))
@@ -258,7 +258,7 @@ func TestClient_GetUserGroup(t *testing.T) {
 func TestClient_GetUserGroup_NotFound(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
-		if _, err := fmt.Fprint(w, `{"error": "Group not found"}`); err != nil {
+		if _, err := fmt.Fprint(w, `{"detail": "Group not found"}`); err != nil {
 			t.Fatalf("Failed to write response: %v", err)
 		}
 	}))
@@ -328,7 +328,7 @@ func TestClient_DeleteUserGroup(t *testing.T) {
 func TestClient_DeleteUserGroup_InUse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusConflict)
-		if _, err := fmt.Fprint(w, `{"error": "Group is in use"}`); err != nil {
+		if _, err := fmt.Fprint(w, `{"detail": "Group is in use"}`); err != nil {
 			t.Fatalf("Failed to write response: %v", err)
 		}
 	}))
@@ -394,7 +394,7 @@ func TestClient_ListUserGroups(t *testing.T) {
 func TestClient_ListUserGroups_Error(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
-		if _, err := fmt.Fprint(w, `{"error": "Internal server error"}`); err != nil {
+		if _, err := fmt.Fprint(w, `{"detail": "Internal server error"}`); err != nil {
 			t.Fatalf("Failed to write response: %v", err)
 		}
 	}))

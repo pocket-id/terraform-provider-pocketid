@@ -456,25 +456,25 @@ func TestClient_ErrorHandling(t *testing.T) {
 		{
 			name:           "400 Bad Request",
 			statusCode:     http.StatusBadRequest,
-			responseBody:   `{"error": "Invalid request"}`,
+			responseBody:   `{"detail": "Invalid request"}`,
 			expectedErrMsg: "HTTP 400: Invalid request",
 		},
 		{
 			name:           "401 Unauthorized",
 			statusCode:     http.StatusUnauthorized,
-			responseBody:   `{"error": "Invalid API key"}`,
+			responseBody:   `{"detail": "Invalid API key"}`,
 			expectedErrMsg: "HTTP 401: Invalid API key",
 		},
 		{
 			name:           "404 Not Found",
 			statusCode:     http.StatusNotFound,
-			responseBody:   `{"error": "Client not found"}`,
+			responseBody:   `{"detail": "Client not found"}`,
 			expectedErrMsg: "HTTP 404: Client not found",
 		},
 		{
 			name:           "500 Internal Server Error",
 			statusCode:     http.StatusInternalServerError,
-			responseBody:   `{"error": "Internal server error"}`,
+			responseBody:   `{"detail": "Internal server error"}`,
 			expectedErrMsg: "HTTP 500: Internal server error",
 		},
 		{
@@ -513,7 +513,7 @@ func TestClient_RetryLogic(t *testing.T) {
 		if attempts < 3 {
 			// Simulate transient errors for first 2 attempts
 			w.WriteHeader(http.StatusServiceUnavailable)
-			if _, err := fmt.Fprint(w, `{"error": "Service temporarily unavailable"}`); err != nil {
+			if _, err := fmt.Fprint(w, `{"detail": "Service temporarily unavailable"}`); err != nil {
 				t.Fatalf("Failed to write response: %v", err)
 			}
 			return
@@ -545,7 +545,7 @@ func TestClient_RetryExhaustion(t *testing.T) {
 		attempts++
 		// Always return 503
 		w.WriteHeader(http.StatusServiceUnavailable)
-		if _, err := fmt.Fprint(w, `{"error": "Service unavailable"}`); err != nil {
+		if _, err := fmt.Fprint(w, `{"detail": "Service unavailable"}`); err != nil {
 			t.Fatalf("Failed to write response: %v", err)
 		}
 	}))
@@ -566,7 +566,7 @@ func TestClient_NonRetryableError(t *testing.T) {
 		attempts++
 		// Return 404 which is not retryable
 		w.WriteHeader(http.StatusNotFound)
-		if _, err := fmt.Fprint(w, `{"error": "Not found"}`); err != nil {
+		if _, err := fmt.Fprint(w, `{"detail": "Not found"}`); err != nil {
 			t.Fatalf("Failed to write response: %v", err)
 		}
 	}))
@@ -903,7 +903,7 @@ func TestClient_RateLimitHandling(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Retry-After", "1") // 1 second retry
 			w.WriteHeader(http.StatusTooManyRequests)
-			if _, err := fmt.Fprint(w, `{"error": "Rate limit exceeded"}`); err != nil {
+			if _, err := fmt.Fprint(w, `{"detail": "Rate limit exceeded"}`); err != nil {
 				t.Fatalf("Failed to write response: %v", err)
 			}
 			return
@@ -943,7 +943,7 @@ func TestClient_RateLimitWithoutRetryAfter(t *testing.T) {
 			// Simulate rate limit without Retry-After header
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
-			if _, err := fmt.Fprint(w, `{"error": "Rate limit exceeded"}`); err != nil {
+			if _, err := fmt.Fprint(w, `{"detail": "Rate limit exceeded"}`); err != nil {
 				t.Fatalf("Failed to write response: %v", err)
 			}
 			return
@@ -1026,8 +1026,8 @@ func TestClient_CreateOneTimeAccessToken_Error(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		if err := json.NewEncoder(w).Encode(&client.ErrorResponse{
-			Error: "invalid ttl",
+		if err := json.NewEncoder(w).Encode(&client.ProblemDetails{
+			Detail: "invalid ttl",
 		}); err != nil {
 			t.Fatalf("Failed to encode response: %v", err)
 		}
@@ -1241,7 +1241,7 @@ func TestClient_RequireMinVersion_CachesResult(t *testing.T) {
 func TestClient_RequireMinVersion_VersionEndpointError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
-		if err := json.NewEncoder(w).Encode(map[string]string{"error": "You are not signed in"}); err != nil {
+		if err := json.NewEncoder(w).Encode(map[string]string{"detail": "You are not signed in"}); err != nil {
 			t.Fatalf("Failed to encode response: %v", err)
 		}
 	}))
