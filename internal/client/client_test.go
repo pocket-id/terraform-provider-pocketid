@@ -1001,25 +1001,18 @@ func TestClient_CreateScimServiceProvider(t *testing.T) {
 		assert.Equal(t, "POST", r.Method)
 		assert.Equal(t, "/api/admin/scim/service-provider", r.URL.Path)
 
-		var req client.ScimServiceProviderCreateRequest
+		var req map[string]any
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
-		assert.Equal(t, "https://scim.example.com/v2", req.Endpoint)
-		assert.Equal(t, "secret-token", req.Token)
-		assert.Equal(t, "client-123", req.OidcClientID)
+		assert.Equal(t, map[string]any{
+			"endpoint":       "https://scim.example.com/v2",
+			"token":          "secret-token",
+			"clientId":       "client-123",
+			"skipCertVerify": false,
+			"disabled":       true,
+		}, req)
 
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(&client.ScimServiceProvider{
-			ID:       "scim-1",
-			Endpoint: req.Endpoint,
-			Token:    req.Token,
-			OidcClient: &client.OIDCClientMetadata{
-				ID:   "client-123",
-				Name: "Test Client",
-			},
-			CreatedAt: "2026-01-01T00:00:00Z",
-		}); err != nil {
-			t.Fatalf("Failed to encode response: %v", err)
-		}
+		_, _ = w.Write([]byte(`{"id":"scim-1","endpoint":"https://scim.example.com/v2","hasToken":true,"disabled":true,"lastSyncedAt":null,"createdAt":"2026-01-01T00:00:00Z"}`))
 	}))
 	defer server.Close()
 
@@ -1027,15 +1020,19 @@ func TestClient_CreateScimServiceProvider(t *testing.T) {
 	require.NoError(t, err)
 
 	result, err := c.CreateScimServiceProvider(t.Context(), &client.ScimServiceProviderCreateRequest{
-		Endpoint:     "https://scim.example.com/v2",
-		Token:        "secret-token",
-		OidcClientID: "client-123",
+		Endpoint: "https://scim.example.com/v2",
+		Token:    "secret-token",
+		ClientID: "client-123",
+		Disabled: true,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "scim-1", result.ID)
-	assert.Equal(t, "secret-token", result.Token)
-	require.NotNil(t, result.OidcClient)
-	assert.Equal(t, "client-123", result.OidcClient.ID)
+	assert.Equal(t, &client.ScimServiceProvider{
+		ID:        "scim-1",
+		Endpoint:  "https://scim.example.com/v2",
+		HasToken:  true,
+		Disabled:  true,
+		CreatedAt: "2026-01-01T00:00:00Z",
+	}, result)
 }
 
 func TestClient_GetClientScimServiceProvider(t *testing.T) {
@@ -1044,17 +1041,7 @@ func TestClient_GetClientScimServiceProvider(t *testing.T) {
 		assert.Equal(t, "/api/admin/clients/client-123/scim-service-provider", r.URL.Path)
 
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(&client.ScimServiceProvider{
-			ID:       "scim-1",
-			Endpoint: "https://scim.example.com/v2",
-			Token:    "decrypted-token",
-			OidcClient: &client.OIDCClientMetadata{
-				ID: "client-123",
-			},
-			CreatedAt: "2026-01-01T00:00:00Z",
-		}); err != nil {
-			t.Fatalf("Failed to encode response: %v", err)
-		}
+		_, _ = w.Write([]byte(`{"id":"scim-1","endpoint":"https://scim.example.com/v2","hasToken":false,"createdAt":"2026-01-01T00:00:00Z"}`))
 	}))
 	defer server.Close()
 
@@ -1064,7 +1051,7 @@ func TestClient_GetClientScimServiceProvider(t *testing.T) {
 	result, err := c.GetClientScimServiceProvider(t.Context(), "client-123")
 	require.NoError(t, err)
 	assert.Equal(t, "scim-1", result.ID)
-	assert.Equal(t, "decrypted-token", result.Token)
+	assert.False(t, result.HasToken)
 	assert.Equal(t, "https://scim.example.com/v2", result.Endpoint)
 }
 
@@ -1081,7 +1068,7 @@ func TestClient_UpdateScimServiceProvider(t *testing.T) {
 		if err := json.NewEncoder(w).Encode(&client.ScimServiceProvider{
 			ID:       "scim-1",
 			Endpoint: req.Endpoint,
-			Token:    req.Token,
+			HasToken: req.Token != "",
 		}); err != nil {
 			t.Fatalf("Failed to encode response: %v", err)
 		}
@@ -1092,9 +1079,9 @@ func TestClient_UpdateScimServiceProvider(t *testing.T) {
 	require.NoError(t, err)
 
 	result, err := c.UpdateScimServiceProvider(t.Context(), "scim-1", &client.ScimServiceProviderCreateRequest{
-		Endpoint:     "https://scim.example.com/v2/updated",
-		Token:        "new-token",
-		OidcClientID: "client-123",
+		Endpoint: "https://scim.example.com/v2/updated",
+		Token:    "new-token",
+		ClientID: "client-123",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "https://scim.example.com/v2/updated", result.Endpoint)

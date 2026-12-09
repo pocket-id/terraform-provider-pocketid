@@ -177,29 +177,24 @@ type APIKey struct {
 	ExpirationEmailSent bool   `json:"expirationEmailSent"`
 }
 
-// ScimServiceProvider represents a SCIM service provider configuration attached
-// to an OIDC client in Pocket ID. The token is stored encrypted server-side but
-// is returned (decrypted) on read.
+// ScimServiceProvider represents a SCIM service provider configuration attached to an OIDC client in Pocket ID
+// Pocket ID never returns the token, only whether one is stored
 type ScimServiceProvider struct {
-	ID           string              `json:"id,omitempty"`
-	Endpoint     string              `json:"endpoint"`
-	Token        string              `json:"token,omitempty"`
-	LastSyncedAt *string             `json:"lastSyncedAt,omitempty"`
-	OidcClient   *OIDCClientMetadata `json:"oidcClient,omitempty"`
-	CreatedAt    string              `json:"createdAt,omitempty"`
+	ID             string  `json:"id"`
+	Endpoint       string  `json:"endpoint"`
+	HasToken       bool    `json:"hasToken"`
+	SkipCertVerify bool    `json:"skipCertVerify"`
+	Disabled       bool    `json:"disabled"`
+	LastSyncedAt   *string `json:"lastSyncedAt"`
+	CreatedAt      string  `json:"createdAt"`
 }
 
-// OIDCClientMetadata represents the OIDC client metadata embedded in a SCIM
-// service provider response.
-type OIDCClientMetadata struct {
-	ID   string `json:"id,omitempty"`
-	Name string `json:"name,omitempty"`
-}
-
-// ScimServiceProviderCreateRequest represents a request to create or update a
-// SCIM service provider configuration for an OIDC client.
+// ScimServiceProviderCreateRequest represents a request to create or update a SCIM service provider configuration for an OIDC client
+// An empty token removes the stored one
 type ScimServiceProviderCreateRequest struct {
-	Endpoint     string `json:"endpoint"`
-	Token        string `json:"token,omitempty"`
-	OidcClientID string `json:"oidcClientId"`
+	Endpoint       string `json:"endpoint"`
+	Token          string `json:"token"`
+	ClientID       string `json:"clientId"`
+	SkipCertVerify bool   `json:"skipCertVerify"`
+	Disabled       bool   `json:"disabled"`
 }

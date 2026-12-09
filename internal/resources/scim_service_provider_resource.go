@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -36,12 +37,14 @@ type scimServiceProviderResource struct {
 
 // scimServiceProviderResourceModel maps the resource schema data.
 type scimServiceProviderResourceModel struct {
-	ID           types.String `tfsdk:"id"`
-	ClientID     types.String `tfsdk:"client_id"`
-	Endpoint     types.String `tfsdk:"endpoint"`
-	Token        types.String `tfsdk:"token"`
-	LastSyncedAt types.String `tfsdk:"last_synced_at"`
-	CreatedAt    types.String `tfsdk:"created_at"`
+	ID             types.String `tfsdk:"id"`
+	ClientID       types.String `tfsdk:"client_id"`
+	Endpoint       types.String `tfsdk:"endpoint"`
+	Token          types.String `tfsdk:"token"`
+	SkipCertVerify types.Bool   `tfsdk:"skip_cert_verify"`
+	Disabled       types.Bool   `tfsdk:"disabled"`
+	LastSyncedAt   types.String `tfsdk:"last_synced_at"`
+	CreatedAt      types.String `tfsdk:"created_at"`
 }
 
 // Metadata returns the resource type name.
@@ -82,9 +85,24 @@ func (r *scimServiceProviderResource) Schema(_ context.Context, _ resource.Schem
 				},
 			},
 			"token": schema.StringAttribute{
-				Description: "The bearer token used to authenticate against the SCIM endpoint. This value is sensitive.",
+				Description: "The bearer token used to authenticate against the SCIM endpoint. Pocket ID never returns it, so a token changed outside Terraform isn't detected, and an imported resource only gets one after the next apply.",
 				Optional:    true,
 				Sensitive:   true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
+			},
+			"skip_cert_verify": schema.BoolAttribute{
+				Description: "Whether to skip verifying the TLS certificate of the SCIM endpoint.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"disabled": schema.BoolAttribute{
+				Description: "Whether synchronization to the SCIM endpoint is paused.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
 			},
 			"last_synced_at": schema.StringAttribute{
 				Description: "The timestamp of the last successful SCIM synchronization.",
@@ -125,14 +143,10 @@ func (r *scimServiceProviderResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
-	createReq := &client.ScimServiceProviderCreateRequest{
-		Endpoint:     plan.Endpoint.ValueString(),
-		Token:        plan.Token.ValueString(),
-		OidcClientID: plan.ClientID.ValueString(),
-	}
+	createReq := scimServiceProviderRequest(&plan)
 
 	tflog.Debug(ctx, "Creating SCIM service provider", map[string]any{
-		"client_id": createReq.OidcClientID,
+		"client_id": createReq.ClientID,
 		"endpoint":  createReq.Endpoint,
 	})
 
@@ -196,15 +210,12 @@ func (r *scimServiceProviderResource) Update(ctx context.Context, req resource.U
 		return
 	}
 
-	updateReq := &client.ScimServiceProviderCreateRequest{
-		Endpoint:     plan.Endpoint.ValueString(),
-		Token:        plan.Token.ValueString(),
-		OidcClientID: plan.ClientID.ValueString(),
-	}
+	// Always send the token, as Pocket ID keeps the stored one only when it's left out and needs it when the endpoint changes
+	updateReq := scimServiceProviderRequest(&plan)
 
 	tflog.Debug(ctx, "Updating SCIM service provider", map[string]any{
 		"id":        state.ID.ValueString(),
-		"client_id": updateReq.OidcClientID,
+		"client_id": updateReq.ClientID,
 		"endpoint":  updateReq.Endpoint,
 	})
 
@@ -251,26 +262,29 @@ func (r *scimServiceProviderResource) ImportState(ctx context.Context, req resou
 	resource.ImportStatePassthroughID(ctx, path.Root("client_id"), req, resp)
 }
 
-// mapToState maps an API response onto the resource model. The token is only
-// overwritten when the API returns a non-empty value so a configured token is
-// preserved.
+// scimServiceProviderRequest builds the request for the planned configuration, where an unset token removes the stored one
+func scimServiceProviderRequest(plan *scimServiceProviderResourceModel) *client.ScimServiceProviderCreateRequest {
+	return &client.ScimServiceProviderCreateRequest{
+		Endpoint:       plan.Endpoint.ValueString(),
+		Token:          plan.Token.ValueString(),
+		ClientID:       plan.ClientID.ValueString(),
+		SkipCertVerify: plan.SkipCertVerify.ValueBool(),
+		Disabled:       plan.Disabled.ValueBool(),
+	}
+}
+
+// mapToState maps an API response onto the resource model
+// The token keeps its configured value unless Pocket ID has none stored, so a token removed outside Terraform shows a diff
 func (r *scimServiceProviderResource) mapToState(model *scimServiceProviderResourceModel, provider *client.ScimServiceProvider) {
 	model.ID = types.StringValue(provider.ID)
 	model.Endpoint = types.StringValue(provider.Endpoint)
+	model.SkipCertVerify = types.BoolValue(provider.SkipCertVerify)
+	model.Disabled = types.BoolValue(provider.Disabled)
 
-	if provider.OidcClient != nil && provider.OidcClient.ID != "" {
-		model.ClientID = types.StringValue(provider.OidcClient.ID)
+	if !provider.HasToken {
+		model.Token = types.StringNull()
 	}
 
-	if provider.Token != "" {
-		model.Token = types.StringValue(provider.Token)
-	}
-
-	if provider.LastSyncedAt != nil {
-		model.LastSyncedAt = types.StringValue(*provider.LastSyncedAt)
-	} else {
-		model.LastSyncedAt = types.StringNull()
-	}
-
+	model.LastSyncedAt = types.StringPointerValue(provider.LastSyncedAt)
 	model.CreatedAt = types.StringValue(provider.CreatedAt)
 }
