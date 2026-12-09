@@ -1,3 +1,41 @@
+## v2.6.0
+
+### Features
+
+- add profile pictures and application images ([\#125](https://github.com/pocket-id/terraform-provider-pocketid/pull/125) by @michaelheyman)
+
+### Bug Fixes
+
+- page through the list endpoints instead of stopping at page one ([d161d8b](https://github.com/pocket-id/terraform-provider-pocketid/commit/d161d8b8de8be5a0af64d2e65c33e581013b9bb3) by @bfs2021)
+- support the email setting modes from Pocket ID 2.19.0 ([\#133](https://github.com/pocket-id/terraform-provider-pocketid/pull/133) by @Trozz)
+- suppress gosec G304 on image source file reads ([\#134](https://github.com/pocket-id/terraform-provider-pocketid/pull/134) by @Trozz)
+- pass Terraform's context to Pocket ID API requests ([66a2205](https://github.com/pocket-id/terraform-provider-pocketid/commit/66a2205072ef0c5ecaf90edd694808c01932dcc6) by @stonith404)
+
+### Documentation
+
+- write Pocket ID without a hyphen ([1c06aa4](https://github.com/pocket-id/terraform-provider-pocketid/commit/1c06aa4cfa6826100e2818374dc3ea9413967b61) by @stonith404)
+- rewrite the README and add AGENTS.md ([9ceee9c](https://github.com/pocket-id/terraform-provider-pocketid/commit/9ceee9c82dc81aa8fdb90dff5d632844449aa199) by @stonith404)
+- show Pocket ID as the provider name in the docs ([6bc2d76](https://github.com/pocket-id/terraform-provider-pocketid/commit/6bc2d76252122596d60f8822a57d198d8250bd7f) by @stonith404)
+
+### Other
+
+- run PR checks against release branches ([\#124](https://github.com/pocket-id/terraform-provider-pocketid/pull/124) by @Trozz)
+- bump the actions group with 5 updates ([\#126](https://github.com/pocket-id/terraform-provider-pocketid/pull/126) by @dependabot\[bot\])
+- bump the actions group with 7 updates ([\#128](https://github.com/pocket-id/terraform-provider-pocketid/pull/128) by @dependabot\[bot\])
+- bump the actions group across 1 directory with 7 updates ([\#135](https://github.com/pocket-id/terraform-provider-pocketid/pull/135) by @dependabot\[bot\])
+- move the provider to the pocket-id organization ([3549ed6](https://github.com/pocket-id/terraform-provider-pocketid/commit/3549ed65f8d690af00045881b43025dbfd3458ff) by @stonith404)
+- use the organization's security policy ([575968a](https://github.com/pocket-id/terraform-provider-pocketid/commit/575968a22e76597247f2d3d92541ffa3d185b611) by @stonith404)
+- use the organization's issue forms and pull request checks ([56abdcd](https://github.com/pocket-id/terraform-provider-pocketid/commit/56abdcdb4cea0836a03f69bfcc70de2b3951c5e5) by @stonith404)
+- use the organization's dependabot configuration ([31a31a1](https://github.com/pocket-id/terraform-provider-pocketid/commit/31a31a172b86cc4b27e184fc92adfface6ceac08) by @stonith404)
+- use the organization's golangci-lint configuration ([90a9404](https://github.com/pocket-id/terraform-provider-pocketid/commit/90a9404e6f475b156db15631db8c638115f0e2b2) by @stonith404)
+- remove tooling the organization doesn't use ([0b3e054](https://github.com/pocket-id/terraform-provider-pocketid/commit/0b3e0548cdbd9de7d7f099d64fd39f7eaf5837ef) by @stonith404)
+- align the CI workflow with Pocket ID ([146d032](https://github.com/pocket-id/terraform-provider-pocketid/commit/146d032586791209b657aee67dc6d51e4340023d) by @stonith404)
+- release from a manual workflow with git-cliff ([50df241](https://github.com/pocket-id/terraform-provider-pocketid/commit/50df241a46768ceb991949d7d65cad16a5835cec) by @stonith404)
+- start the local test environment like CI ([c006520](https://github.com/pocket-id/terraform-provider-pocketid/commit/c006520381d068a0134cf2e7ea595b773fa335a3) by @stonith404)
+- Bump the "all-dependencies" group with 1 update across multiple ecosystems ([\#137](https://github.com/pocket-id/terraform-provider-pocketid/pull/137) by @dependabot\[bot\])
+- Bump the "all-dependencies" group with 1 update across multiple ecosystems ([\#138](https://github.com/pocket-id/terraform-provider-pocketid/pull/138) by @dependabot\[bot\])
+
+**Full Changelog**: https://github.com/pocket-id/terraform-provider-pocketid/compare/v2.5.0...v2.6.0
 ## v2.5.0
 
 ### Features
