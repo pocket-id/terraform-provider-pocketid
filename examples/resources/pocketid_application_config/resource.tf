@@ -6,11 +6,9 @@
 resource "pocketid_application_config" "this" {
   app_name         = "My Company SSO"
   session_duration = "60"
-  accent_color     = "#3b82f6"
 
   allow_user_signups = "disabled"
   require_user_email = "true"
-  disable_animations = "false"
   emails_verified    = "false"
 }
 
@@ -18,6 +16,7 @@ resource "pocketid_application_config" "this" {
 resource "pocketid_application_config" "with_smtp" {
   app_name = "My Company SSO"
 
+  smtp_enabled          = "true"
   smtp_host             = "smtp.example.com"
   smtp_port             = "587"
   smtp_from             = "no-reply@example.com"
@@ -26,8 +25,7 @@ resource "pocketid_application_config" "with_smtp" {
   smtp_tls              = "starttls"
   smtp_skip_cert_verify = "false"
 
-  email_login_notification_mode = "browserRecognition"
-  email_verification            = "optional"
+  email_verification = "optional"
 }
 
 # Example: brand the instance with image files next to the configuration

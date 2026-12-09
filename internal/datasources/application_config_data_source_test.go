@@ -46,17 +46,10 @@ func TestApplicationConfigDataSource_Schema(t *testing.T) {
 	assert.NotEmpty(t, resp.Schema.Description)
 
 	// All attributes are computed.
-	for _, name := range []string{"id", "app_name", "ldap_enabled", "email_login_notification_mode", "email_verification"} {
+	for _, name := range []string{"id", "app_name", "ldap_enabled", "smtp_enabled", "email_verification"} {
 		attr, ok := resp.Schema.Attributes[name].(schema.StringAttribute)
 		require.True(t, ok, "attribute %s should exist", name)
 		assert.True(t, attr.Computed, "attribute %s should be computed", name)
-	}
-
-	// Secrets are marked sensitive.
-	for _, name := range []string{"smtp_password", "ldap_bind_password"} {
-		attr, ok := resp.Schema.Attributes[name].(schema.StringAttribute)
-		require.True(t, ok, "attribute %s should exist", name)
-		assert.True(t, attr.Sensitive, "attribute %s should be sensitive", name)
 	}
 }
 

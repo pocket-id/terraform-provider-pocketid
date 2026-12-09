@@ -13,18 +13,6 @@ import (
 	"github.com/pocket-id/terraform-provider-pocketid/internal/client"
 )
 
-func appConfigVariables() []client.AppConfigVariable {
-	return []client.AppConfigVariable{
-		{Key: "appName", Type: "string", Value: "My App"},
-		{Key: "sessionDuration", Type: "number", Value: "60"},
-		{Key: "homePageUrl", Type: "string", Value: "https://example.com"},
-		{Key: "smtpPassword", Type: "string", Value: "s3cret"},
-		{Key: "ldapEnabled", Type: "boolean", Value: "true"},
-		{Key: "ldapBindPassword", Type: "string", Value: "ldapsecret"},
-		{Key: "autoCreateOidcClientSecret", Type: "boolean", Value: "false"},
-	}
-}
-
 func TestGetApplicationConfig(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodGet, r.Method)
@@ -32,7 +20,10 @@ func TestGetApplicationConfig(t *testing.T) {
 		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
 
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(appConfigVariables())
+		_ = json.NewEncoder(w).Encode([]client.AppConfigVariable{
+			{Key: "appName", Value: "My App"},
+			{Key: "smtpPassword", Value: "XXXXXXXXXX"},
+		})
 	}))
 	defer server.Close()
 
@@ -41,23 +32,14 @@ func TestGetApplicationConfig(t *testing.T) {
 
 	cfg, err := c.GetApplicationConfig(t.Context())
 	require.NoError(t, err)
-
-	assert.Equal(t, "My App", cfg.AppName)
-	assert.Equal(t, "60", cfg.SessionDuration)
-	assert.Equal(t, "https://example.com", cfg.HomePageURL)
-	assert.Equal(t, "s3cret", cfg.SmtpPassword)
-	assert.Equal(t, "true", cfg.LdapEnabled)
-	assert.Equal(t, "ldapsecret", cfg.LdapBindPassword)
-	assert.Equal(t, "false", cfg.AutoCreateOIDCClientSecret)
-	// Keys not present in the response stay at their zero value.
-	assert.Empty(t, cfg.AccentColor)
+	assert.Equal(t, map[string]string{"appName": "My App", "smtpPassword": "XXXXXXXXXX"}, cfg)
 }
 
 func TestUpdateApplicationConfig(t *testing.T) {
 	var receivedBody map[string]string
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPut, r.Method)
+		assert.Equal(t, http.MethodPatch, r.Method)
 		assert.Equal(t, "/api/admin/application-configuration", r.URL.Path)
 
 		body, err := io.ReadAll(r.Body)
@@ -66,8 +48,8 @@ func TestUpdateApplicationConfig(t *testing.T) {
 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode([]client.AppConfigVariable{
-			{Key: "appName", Type: "string", Value: "Updated App"},
-			{Key: "smtpHost", Type: "string", Value: "smtp.example.com"},
+			{Key: "appName", Value: "Updated App"},
+			{Key: "smtpHost", Value: "smtp.example.com"},
 		})
 	}))
 	defer server.Close()
@@ -75,51 +57,12 @@ func TestUpdateApplicationConfig(t *testing.T) {
 	c, err := client.NewClient(server.URL, "test-token", false, 30)
 	require.NoError(t, err)
 
-	updated, err := c.UpdateApplicationConfig(t.Context(), &client.ApplicationConfig{
-		AppName:  "Updated App",
-		SmtpHost: "smtp.example.com",
-	})
+	updated, err := c.UpdateApplicationConfig(t.Context(), map[string]string{"appName": "Updated App"})
 	require.NoError(t, err)
 
-	// The PUT body should carry the JSON keys expected by Pocket ID.
-	assert.Equal(t, "Updated App", receivedBody["appName"])
-	assert.Equal(t, "smtp.example.com", receivedBody["smtpHost"])
-
-	// Response is parsed back from the key/value array.
-	assert.Equal(t, "Updated App", updated.AppName)
-	assert.Equal(t, "smtp.example.com", updated.SmtpHost)
-}
-
-func TestApplicationConfig_EmailSettingModesRoundTrip(t *testing.T) {
-	var receivedBody map[string]string
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodPut {
-			body, err := io.ReadAll(r.Body)
-			assert.NoError(t, err)
-			assert.NoError(t, json.Unmarshal(body, &receivedBody))
-		}
-		// Pocket ID >= 2.19.0 reports modes instead of the old toggles.
-		_ = json.NewEncoder(w).Encode([]client.AppConfigVariable{
-			{Key: "emailLoginNotificationMode", Type: "string", Value: "browserRecognition"},
-			{Key: "emailVerification", Type: "string", Value: "optional"},
-		})
-	}))
-	defer server.Close()
-
-	c, err := client.NewClient(server.URL, "test-token", false, 30)
-	require.NoError(t, err)
-
-	cfg, err := c.GetApplicationConfig(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, "browserRecognition", cfg.EmailLoginNotificationMode)
-	assert.Equal(t, "optional", cfg.EmailVerification)
-
-	_, err = c.UpdateApplicationConfig(t.Context(), cfg)
-	require.NoError(t, err)
-	assert.Equal(t, "browserRecognition", receivedBody["emailLoginNotificationMode"])
-	assert.Equal(t, "optional", receivedBody["emailVerification"])
+	// Only the given keys are sent, so Pocket ID keeps the others
+	assert.Equal(t, map[string]string{"appName": "Updated App"}, receivedBody)
+	assert.Equal(t, map[string]string{"appName": "Updated App", "smtpHost": "smtp.example.com"}, updated)
 }
 
 func TestClient_UpdateApplicationImage(t *testing.T) {

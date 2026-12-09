@@ -87,7 +87,8 @@ func TestAccResourceApplicationConfig_dataSource(t *testing.T) {
 	})
 }
 
-func TestAccResourceApplicationConfig_emailSettings(t *testing.T) {
+// TestAccResourceApplicationConfig_smtp checks that a configured SMTP password, which Pocket ID only returns redacted, doesn't show a diff
+func TestAccResourceApplicationConfig_smtp(t *testing.T) {
 	resourceName := "pocketid_application_config.test"
 
 	resource.Test(t, resource.TestCase{
@@ -95,35 +96,37 @@ func TestAccResourceApplicationConfig_emailSettings(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccResourceApplicationConfigConfig_emailSettings("email_login_notification_mode", "always", "email_verification", "optional"),
+				Config: testAccResourceApplicationConfigConfig_smtp("secret-1", "optional"),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(resourceName, "email_login_notification_mode", "always"),
+					resource.TestCheckResourceAttr(resourceName, "smtp_enabled", "true"),
+					resource.TestCheckResourceAttr(resourceName, "smtp_password", "secret-1"),
 					resource.TestCheckResourceAttr(resourceName, "email_verification", "optional"),
 				),
 			},
 			{
-				Config: testAccResourceApplicationConfigConfig_emailSettings("email_login_notification_mode", "disabled", "email_verification", "disabled"),
+				Config: testAccResourceApplicationConfigConfig_smtp("secret-2", "disabled"),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(resourceName, "email_login_notification_mode", "disabled"),
+					resource.TestCheckResourceAttr(resourceName, "smtp_password", "secret-2"),
 					resource.TestCheckResourceAttr(resourceName, "email_verification", "disabled"),
 				),
-			},
-			// The toggles replaced by modes in Pocket ID 2.19.0 are rejected.
-			{
-				Config:      testAccResourceApplicationConfigConfig_emailSettings("email_login_notification_enabled", "true", "email_verification_enabled", "true"),
-				ExpectError: regexp.MustCompile(`Pocket ID 2.19.0 removed email_login_notification_enabled`),
 			},
 		},
 	})
 }
 
-func testAccResourceApplicationConfigConfig_emailSettings(notificationAttr, notification, verificationAttr, verification string) string {
+func testAccResourceApplicationConfigConfig_smtp(password, emailVerification string) string {
 	return fmt.Sprintf(`
 resource "pocketid_application_config" "test" {
-  %[1]s = %[2]q
-  %[3]s = %[4]q
+  smtp_enabled       = "true"
+  smtp_host          = "smtp.example.com"
+  smtp_port          = "587"
+  smtp_from          = "no-reply@example.com"
+  smtp_user          = "smtp-user"
+  smtp_password      = %[1]q
+  smtp_tls           = "starttls"
+  email_verification = %[2]q
 }
-`, notificationAttr, notification, verificationAttr, verification)
+`, password, emailVerification)
 }
 
 func testAccResourceApplicationConfigConfig_basic(appName, sessionDuration string) string {

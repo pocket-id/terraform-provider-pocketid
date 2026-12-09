@@ -11,7 +11,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -677,61 +676,36 @@ type OneTimeAccessTokenRequest struct {
 
 // Application configuration methods
 
-// appConfigVariablesToConfig converts the key/value variable slice returned by
-// the application configuration endpoints into an ApplicationConfig struct.
-func appConfigVariablesToConfig(vars []AppConfigVariable) *ApplicationConfig {
+// appConfigValues indexes the key/value variables the application configuration endpoints return by key
+func appConfigValues(body []byte) (map[string]string, error) {
+	var vars []AppConfigVariable
+	if err := json.Unmarshal(body, &vars); err != nil {
+		return nil, fmt.Errorf("error unmarshaling response: %w", err)
+	}
+
 	values := make(map[string]string, len(vars))
 	for _, v := range vars {
 		values[v.Key] = v.Value
 	}
-
-	cfg := &ApplicationConfig{}
-	cfgValue := reflect.ValueOf(cfg).Elem()
-	cfgType := cfgValue.Type()
-	for i := 0; i < cfgType.NumField(); i++ {
-		key, _, _ := strings.Cut(cfgType.Field(i).Tag.Get("json"), ",")
-		if key == "" {
-			continue
-		}
-		if value, ok := values[key]; ok {
-			cfgValue.Field(i).SetString(value)
-		}
-	}
-
-	return cfg
+	return values, nil
 }
 
-// GetApplicationConfig retrieves the full application configuration, including
-// private values, from GET /api/admin/application-configuration.
-func (c *Client) GetApplicationConfig(ctx context.Context) (*ApplicationConfig, error) {
-	body, err := c.doRequest(ctx, "GET", "/api/admin/application-configuration", nil)
+// GetApplicationConfig returns the application configuration by key, with the passwords that are set redacted
+func (c *Client) GetApplicationConfig(ctx context.Context) (map[string]string, error) {
+	body, err := c.doRequest(ctx, http.MethodGet, "/api/admin/application-configuration", nil)
 	if err != nil {
 		return nil, err
 	}
-
-	var vars []AppConfigVariable
-	if err := json.Unmarshal(body, &vars); err != nil {
-		return nil, fmt.Errorf("error unmarshaling response: %w", err)
-	}
-
-	return appConfigVariablesToConfig(vars), nil
+	return appConfigValues(body)
 }
 
-// UpdateApplicationConfig updates the application configuration via
-// PUT /api/admin/application-configuration. The provided config is sent in full; any
-// empty string field is reset to its server-side default by Pocket ID.
-func (c *Client) UpdateApplicationConfig(ctx context.Context, cfg *ApplicationConfig) (*ApplicationConfig, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/admin/application-configuration", cfg)
+// UpdateApplicationConfig updates the application configuration and returns the resulting configuration
+func (c *Client) UpdateApplicationConfig(ctx context.Context, values map[string]string) (map[string]string, error) {
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/application-configuration", values)
 	if err != nil {
 		return nil, err
 	}
-
-	var vars []AppConfigVariable
-	if err := json.Unmarshal(body, &vars); err != nil {
-		return nil, fmt.Errorf("error unmarshaling response: %w", err)
-	}
-
-	return appConfigVariablesToConfig(vars), nil
+	return appConfigValues(body)
 }
 
 // ApplicationImage identifies an application image by its endpoint under /api/admin/application-assets
