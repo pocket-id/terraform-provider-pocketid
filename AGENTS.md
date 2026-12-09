@@ -23,7 +23,7 @@ POCKETID_BASE_URL=http://localhost:1411 POCKETID_API_TOKEN=test-terraform-provid
 make test-env-stop
 ```
 
-`make test-env-start` uses `ghcr.io/pocket-id/pocket-id:latest`. Set `POCKET_ID_IMAGE` to test against another version, e.g. `ghcr.io/pocket-id/pocket-id:next`.
+`make test-env-start` uses `ghcr.io/pocket-id/pocket-id:next`. Set `POCKET_ID_IMAGE` to test against another version.
 
 ## Critical gotchas
 

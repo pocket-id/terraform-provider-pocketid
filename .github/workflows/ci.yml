@@ -171,8 +171,6 @@ jobs:
           terraform_wrapper: false
 
       - name: Start Pocket ID
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: ./scripts/start-test-env.sh
 
       - name: Run acceptance tests
@@ -188,63 +186,7 @@ jobs:
 
       - name: Stop Pocket ID
         if: always()
-        run: |
-          # Wait for Pocket ID to exit because it keeps writing its SQLite files while shutting down
-          pkill -f pocket-id || true
-          for _ in $(seq 1 30); do
-            pgrep -f pocket-id >/dev/null 2>&1 || break
-            sleep 1
-          done
-          pkill -9 -f pocket-id 2>/dev/null || true
-          rm -rf test-data
-
-  # Runs against the next Pocket ID build to catch upcoming breaking changes without blocking pull requests
-  acceptance-test-pocket-id-next:
-    name: Acceptance tests (Pocket ID next)
-    needs: [changes, test]
-    if: needs.changes.outputs.provider == 'true'
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    env:
-      POCKET_ID_IMAGE: ghcr.io/pocket-id/pocket-id:next
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: "1.9.8"
-          terraform_wrapper: false
-
-      - name: Start Pocket ID
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./scripts/start-test-env.sh
-
-      - name: Run acceptance tests
-        env:
-          POCKETID_BASE_URL: http://localhost:1411
-          POCKETID_API_TOKEN: test-terraform-provider-token-123456789
-          TF_ACC: 1
-        run: |
-          export TF_ACC_TERRAFORM_PATH="$(which terraform)"
-          go test -v -timeout 30m -p 1 -tags=acc ./internal/...
-
-      - name: Stop Pocket ID
-        if: always()
-        run: |
-          docker stop pocket-id-test || true
-          docker rm pocket-id-test || true
-          rm -rf test-data
+        run: docker rm -f pocket-id-test
 
   build-provider:
     name: Build provider
@@ -327,8 +269,6 @@ jobs:
           chmod +x ~/.terraform.d/plugins/*/pocket-id/pocketid/0.1.0/linux_amd64/terraform-provider-pocketid
 
       - name: Start Pocket ID
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: ./scripts/start-test-env.sh
 
       - name: Apply and destroy the complete example
@@ -346,15 +286,7 @@ jobs:
 
       - name: Stop Pocket ID
         if: always()
-        run: |
-          # Wait for Pocket ID to exit because it keeps writing its SQLite files while shutting down
-          pkill -f pocket-id || true
-          for _ in $(seq 1 30); do
-            pgrep -f pocket-id >/dev/null 2>&1 || break
-            sleep 1
-          done
-          pkill -9 -f pocket-id 2>/dev/null || true
-          rm -rf test-data
+        run: docker rm -f pocket-id-test
 
   # The only check the ruleset requires, so jobs can be added, renamed or skipped without touching the ruleset
   ci-success:
