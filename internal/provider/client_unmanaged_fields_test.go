@@ -210,7 +210,7 @@ func checkNoClientNamed(name string) error {
 
 // getClientLogo returns the logo image Pocket ID serves for a client.
 func getClientLogo(id string, light bool) ([]byte, error) {
-	url := fmt.Sprintf("%s/api/oidc/clients/%s/logo?light=%t", os.Getenv("POCKETID_BASE_URL"), id, light)
+	url := fmt.Sprintf("%s/api/clients/%s/logo?light=%t", os.Getenv("POCKETID_BASE_URL"), id, light)
 	resp, err := http.Get(url) //nolint:gosec,noctx // The URL points at the test instance from POCKETID_BASE_URL
 	if err != nil {
 		return nil, err

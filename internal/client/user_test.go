@@ -31,7 +31,7 @@ func TestClient_GetUser(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/users/test-user-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/users/test-user-id", r.URL.Path)
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(expectedUser); err != nil {
@@ -90,7 +90,7 @@ func TestClient_UpdateUser(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "PUT", r.Method)
-		assert.Equal(t, "/api/users/test-user-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/users/test-user-id", r.URL.Path)
 
 		var req client.UserCreateRequest
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -115,7 +115,7 @@ func TestClient_UpdateUser(t *testing.T) {
 func TestClient_DeleteUser(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "DELETE", r.Method)
-		assert.Equal(t, "/api/users/test-user-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/users/test-user-id", r.URL.Path)
 
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -180,7 +180,7 @@ func TestClient_ListUsers(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/users", r.URL.Path)
+		assert.Equal(t, "/api/admin/users", r.URL.Path)
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(expectedResponse); err != nil {
@@ -211,7 +211,7 @@ func TestClient_ListUsers_Empty(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/users", r.URL.Path)
+		assert.Equal(t, "/api/admin/users", r.URL.Path)
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(expectedResponse); err != nil {
@@ -238,7 +238,7 @@ func TestClient_GetUserGroup(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/user-groups/test-group-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/user-groups/test-group-id", r.URL.Path)
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(expectedGroup); err != nil {
@@ -287,7 +287,7 @@ func TestClient_UpdateUserGroup(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "PUT", r.Method)
-		assert.Equal(t, "/api/user-groups/test-group-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/user-groups/test-group-id", r.URL.Path)
 
 		var req client.UserGroupCreateRequest
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -312,7 +312,7 @@ func TestClient_UpdateUserGroup(t *testing.T) {
 func TestClient_DeleteUserGroup(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "DELETE", r.Method)
-		assert.Equal(t, "/api/user-groups/test-group-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/user-groups/test-group-id", r.URL.Path)
 
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -373,7 +373,7 @@ func TestClient_ListUserGroups(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/user-groups", r.URL.Path)
+		assert.Equal(t, "/api/admin/user-groups", r.URL.Path)
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(expectedResponse); err != nil {

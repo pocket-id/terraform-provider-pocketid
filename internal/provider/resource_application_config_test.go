@@ -163,7 +163,7 @@ var applicationImages = []struct {
 // getApplicationImage returns the custom version of an application image
 // Pocket ID serves, and false when none is set.
 func getApplicationImage(image client.ApplicationImage) ([]byte, bool, error) {
-	u, err := url.Parse(os.Getenv("POCKETID_BASE_URL") + "/api/application-images/" + string(image))
+	u, err := url.Parse(os.Getenv("POCKETID_BASE_URL") + image.ReadPath())
 	if err != nil {
 		return nil, false, err
 	}

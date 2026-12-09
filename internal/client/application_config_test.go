@@ -28,7 +28,7 @@ func appConfigVariables() []client.AppConfigVariable {
 func TestGetApplicationConfig(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/api/application-configuration/all", r.URL.Path)
+		assert.Equal(t, "/api/admin/application-configuration", r.URL.Path)
 		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
 
 		w.Header().Set("Content-Type", "application/json")
@@ -58,7 +58,7 @@ func TestUpdateApplicationConfig(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPut, r.Method)
-		assert.Equal(t, "/api/application-configuration", r.URL.Path)
+		assert.Equal(t, "/api/admin/application-configuration", r.URL.Path)
 
 		body, err := io.ReadAll(r.Body)
 		assert.NoError(t, err)
@@ -130,12 +130,12 @@ func TestClient_UpdateApplicationImage(t *testing.T) {
 		wantPath  string
 		wantLight string
 	}{
-		{client.ApplicationImageLogo, "/api/application-images/logo", "true"},
-		{client.ApplicationImageDarkLogo, "/api/application-images/logo", "false"},
-		{client.ApplicationImageEmailLogo, "/api/application-images/email", ""},
-		{client.ApplicationImageBackground, "/api/application-images/background", ""},
-		{client.ApplicationImageFavicon, "/api/application-images/favicon", ""},
-		{client.ApplicationImageDefaultProfilePicture, "/api/application-images/default-profile-picture", ""},
+		{client.ApplicationImageLogo, "/api/admin/application-assets/logo", "true"},
+		{client.ApplicationImageDarkLogo, "/api/admin/application-assets/logo", "false"},
+		{client.ApplicationImageEmailLogo, "/api/admin/application-assets/email", ""},
+		{client.ApplicationImageBackground, "/api/admin/application-assets/background", ""},
+		{client.ApplicationImageFavicon, "/api/admin/application-assets/favicon", ""},
+		{client.ApplicationImageDefaultProfilePicture, "/api/admin/application-assets/default-profile-picture", ""},
 	}
 
 	for _, tt := range tests {
@@ -181,7 +181,7 @@ func TestClient_DeleteApplicationImage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "DELETE", r.Method)
-				assert.Equal(t, "/api/application-images/logo", r.URL.Path)
+				assert.Equal(t, "/api/admin/application-assets/logo", r.URL.Path)
 				assert.Equal(t, "false", r.URL.Query().Get("light"))
 				w.WriteHeader(tt.status)
 			}))
@@ -217,7 +217,7 @@ func TestClient_ApplicationImageSet(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "GET", r.Method)
-				assert.Equal(t, "/api/application-images/logo", r.URL.Path)
+				assert.Equal(t, "/api/application-assets/logo", r.URL.Path)
 				assert.Equal(t, "false", r.URL.Query().Get("light"))
 				assert.Equal(t, "false", r.URL.Query().Get("default"))
 				assert.NotEmpty(t, r.URL.Query().Get("skipCache"))

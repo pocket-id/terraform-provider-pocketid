@@ -89,7 +89,7 @@ func TestClient_CreateClient(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "POST", r.Method)
-		assert.Equal(t, "/api/oidc/clients", r.URL.Path)
+		assert.Equal(t, "/api/admin/clients", r.URL.Path)
 		assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
 		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
 
@@ -155,7 +155,7 @@ func TestClient_GetClient(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/oidc/clients/test-client-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/clients/test-client-id", r.URL.Path)
 		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
 
 		w.Header().Set("Content-Type", "application/json")
@@ -187,7 +187,7 @@ func TestClient_UpdateClient(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "PUT", r.Method)
-		assert.Equal(t, "/api/oidc/clients/test-client-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/clients/test-client-id", r.URL.Path)
 		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
 
 		var req client.OIDCClientCreateRequest
@@ -223,7 +223,7 @@ func TestClient_UpdateClient(t *testing.T) {
 func TestClient_DeleteClient(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "DELETE", r.Method)
-		assert.Equal(t, "/api/oidc/clients/test-client-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/clients/test-client-id", r.URL.Path)
 		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
 
 		w.WriteHeader(http.StatusNoContent)
@@ -259,7 +259,7 @@ func TestClient_ListClients(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/oidc/clients", r.URL.Path)
+		assert.Equal(t, "/api/admin/clients", r.URL.Path)
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(expectedResponse); err != nil {
@@ -306,7 +306,7 @@ func TestClient_ListUserGroups_FetchesAllPages(t *testing.T) {
 	var requested []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/user-groups", r.URL.Path)
+		assert.Equal(t, "/api/admin/user-groups", r.URL.Path)
 
 		requested = append(requested, r.URL.RawQuery)
 		response, ok := pages[r.URL.Query().Get("pagination[page]")]
@@ -355,7 +355,7 @@ func TestClient_ListUsers_StopsWhenPaginationIsIgnored(t *testing.T) {
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
-		assert.Equal(t, "/api/users", r.URL.Path)
+		assert.Equal(t, "/api/admin/users", r.URL.Path)
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(response); err != nil {
@@ -399,7 +399,7 @@ func TestClient_GenerateClientSecret(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			expectedPath := "/api/oidc/clients/test-client-id" + tt.expectedEndpoint
+			expectedPath := "/api/admin/clients/test-client-id" + tt.expectedEndpoint
 
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -613,7 +613,7 @@ func TestClient_CreateUser(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "POST", r.Method)
-		assert.Equal(t, "/api/users", r.URL.Path)
+		assert.Equal(t, "/api/admin/users", r.URL.Path)
 
 		var req client.UserCreateRequest
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -653,7 +653,7 @@ func TestClient_CreateUserGroup(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "POST", r.Method)
-		assert.Equal(t, "/api/user-groups", r.URL.Path)
+		assert.Equal(t, "/api/admin/user-groups", r.URL.Path)
 
 		var req client.UserGroupCreateRequest
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -684,7 +684,7 @@ func TestClient_CreateUserGroup(t *testing.T) {
 func TestClient_UpdateUserGroups(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "PUT", r.Method)
-		assert.Equal(t, "/api/users/test-user-id/user-groups", r.URL.Path)
+		assert.Equal(t, "/api/admin/users/test-user-id/user-groups", r.URL.Path)
 
 		var req client.UpdateUserGroupsRequest
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -705,7 +705,7 @@ func TestClient_UpdateUserGroups(t *testing.T) {
 func TestClient_UpdateUserCustomClaims(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "PUT", r.Method)
-		assert.Equal(t, "/api/custom-claims/user/test-user-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/custom-claims/user/test-user-id", r.URL.Path)
 
 		var req []client.CustomClaim
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -754,7 +754,7 @@ func TestClient_UpdateUserProfilePicture(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called = true
 		assert.Equal(t, http.MethodPut, r.Method)
-		assert.Equal(t, "/api/users/u1/profile-picture", r.URL.Path)
+		assert.Equal(t, "/api/admin/users/u1/profile-picture", r.URL.Path)
 		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
 
 		filename, data := readUploadedFile(t, r)
@@ -807,7 +807,7 @@ func TestClient_DeleteUserProfilePicture(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, http.MethodDelete, r.Method)
-				assert.Equal(t, "/api/users/u1/profile-picture", r.URL.Path)
+				assert.Equal(t, "/api/admin/users/u1/profile-picture", r.URL.Path)
 				w.WriteHeader(tt.status)
 			}))
 			defer server.Close()
@@ -828,7 +828,7 @@ func TestClient_DeleteUserProfilePicture(t *testing.T) {
 func TestClient_UpdateUserCustomClaims_Clear(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "PUT", r.Method)
-		assert.Equal(t, "/api/custom-claims/user/test-user-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/custom-claims/user/test-user-id", r.URL.Path)
 
 		// A nil slice must serialize as an empty array, not null.
 		body, err := io.ReadAll(r.Body)
@@ -851,7 +851,7 @@ func TestClient_UpdateUserCustomClaims_Clear(t *testing.T) {
 func TestClient_UpdateGroupCustomClaims(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "PUT", r.Method)
-		assert.Equal(t, "/api/custom-claims/user-group/test-group-id", r.URL.Path)
+		assert.Equal(t, "/api/admin/custom-claims/user-group/test-group-id", r.URL.Path)
 
 		var req []client.CustomClaim
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -876,7 +876,7 @@ func TestClient_UpdateGroupCustomClaims(t *testing.T) {
 func TestClient_UpdateClientAllowedUserGroups(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "PUT", r.Method)
-		assert.Equal(t, "/api/oidc/clients/test-client-id/allowed-user-groups", r.URL.Path)
+		assert.Equal(t, "/api/admin/clients/test-client-id/allowed-user-groups", r.URL.Path)
 
 		var req client.UpdateAllowedUserGroupsRequest
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -973,7 +973,7 @@ func TestClient_RateLimitWithoutRetryAfter(t *testing.T) {
 func TestClient_CreateOneTimeAccessToken(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "POST", r.Method)
-		assert.Equal(t, "/api/users/test-user-id/one-time-access-token", r.URL.Path)
+		assert.Equal(t, "/api/admin/users/test-user-id/one-time-access-token", r.URL.Path)
 
 		var req client.OneTimeAccessTokenRequest
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -1045,7 +1045,7 @@ func TestClient_CreateOneTimeAccessToken_Error(t *testing.T) {
 func TestClient_CreateScimServiceProvider(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "POST", r.Method)
-		assert.Equal(t, "/api/scim/service-provider", r.URL.Path)
+		assert.Equal(t, "/api/admin/scim/service-provider", r.URL.Path)
 
 		var req client.ScimServiceProviderCreateRequest
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
@@ -1087,7 +1087,7 @@ func TestClient_CreateScimServiceProvider(t *testing.T) {
 func TestClient_GetClientScimServiceProvider(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/oidc/clients/client-123/scim-service-provider", r.URL.Path)
+		assert.Equal(t, "/api/admin/clients/client-123/scim-service-provider", r.URL.Path)
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(&client.ScimServiceProvider{
@@ -1117,7 +1117,7 @@ func TestClient_GetClientScimServiceProvider(t *testing.T) {
 func TestClient_UpdateScimServiceProvider(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "PUT", r.Method)
-		assert.Equal(t, "/api/scim/service-provider/scim-1", r.URL.Path)
+		assert.Equal(t, "/api/admin/scim/service-provider/scim-1", r.URL.Path)
 
 		var req client.ScimServiceProviderCreateRequest
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
@@ -1149,7 +1149,7 @@ func TestClient_UpdateScimServiceProvider(t *testing.T) {
 func TestClient_DeleteScimServiceProvider(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "DELETE", r.Method)
-		assert.Equal(t, "/api/scim/service-provider/scim-1", r.URL.Path)
+		assert.Equal(t, "/api/admin/scim/service-provider/scim-1", r.URL.Path)
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
@@ -1263,7 +1263,7 @@ func TestClient_GenerateClientSecret_ReturnsID(t *testing.T) {
 			if err := json.NewEncoder(w).Encode(map[string]string{"currentVersion": "2.16.0"}); err != nil {
 				t.Errorf("Failed to encode response: %v", err)
 			}
-		case "/api/oidc/clients/test-client-id/secrets":
+		case "/api/admin/clients/test-client-id/secrets":
 			assert.Equal(t, "POST", r.Method)
 			w.Header().Set("Content-Type", "application/json")
 			if err := json.NewEncoder(w).Encode(map[string]string{
@@ -1305,7 +1305,7 @@ func TestClient_DeleteClientSecret(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "DELETE", r.Method)
-				assert.Equal(t, "/api/oidc/clients/c1/secrets/s1", r.URL.Path)
+				assert.Equal(t, "/api/admin/clients/c1/secrets/s1", r.URL.Path)
 				w.WriteHeader(tt.status)
 			}))
 			defer server.Close()
@@ -1343,7 +1343,7 @@ func TestClient_DeleteClientLogo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "DELETE", r.Method)
-				assert.Equal(t, "/api/oidc/clients/c1/logo", r.URL.Path)
+				assert.Equal(t, "/api/admin/clients/c1/logo", r.URL.Path)
 				assert.Equal(t, strconv.FormatBool(tt.light), r.URL.Query().Get("light"))
 				w.WriteHeader(tt.status)
 			}))
@@ -1366,7 +1366,7 @@ func TestClient_DeleteClientLogo(t *testing.T) {
 func TestClient_ListClientSecrets(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "GET", r.Method)
-		assert.Equal(t, "/api/oidc/clients/c1/secrets", r.URL.Path)
+		assert.Equal(t, "/api/admin/clients/c1/secrets", r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode([]map[string]any{
 			{"id": "s1", "prefix": "abcd", "isActive": true},

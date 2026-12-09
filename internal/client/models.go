@@ -114,7 +114,7 @@ type ClientSecretResponse struct {
 }
 
 // ClientSecret describes an OIDC client secret without its value, as returned
-// by GET /api/oidc/clients/{id}/secrets.
+// by GET /api/admin/clients/{id}/secrets.
 type ClientSecret struct {
 	ID        string `json:"id"`
 	Prefix    string `json:"prefix"`
@@ -189,8 +189,8 @@ type CustomClaim struct {
 
 // ApplicationConfig represents the writable application configuration of a
 // Pocket ID instance. Every value is stored as a string by the API. The JSON
-// tags match the keys returned by GET /api/application-configuration/all and
-// the body expected by PUT /api/application-configuration.
+// tags match the keys returned by GET /api/admin/application-configuration and
+// the body expected by PUT /api/admin/application-configuration.
 type ApplicationConfig struct {
 	// General
 	AppName                   string `json:"appName"`
