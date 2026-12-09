@@ -232,7 +232,7 @@ docker-test: ## Run tests in Docker container
 
 .PHONY: test-env-start
 test-env-start: ## Start Pocket ID test environment
-	@POCKET_ID_IMAGE=$${POCKET_ID_IMAGE:-ghcr.io/pocket-id/pocket-id:latest} ./scripts/prepare-test-db.sh
+	@POCKET_ID_IMAGE=$${POCKET_ID_IMAGE:-ghcr.io/pocket-id/pocket-id:latest} ./scripts/start-test-env.sh
 	@echo "  POCKETID_BASE_URL=http://localhost:1411"
 	@echo "  POCKETID_API_TOKEN=test-terraform-provider-token-123456789"
 

@@ -17,8 +17,8 @@ go test ./...       # unit tests
 golangci-lint run   # lint (config: .golangci.yml, version: .golangci-lint-version)
 make docs           # regenerate docs/, CI fails if it's outdated
 
-# Acceptance tests need Docker and sqlite3, and run against a real Pocket ID instance
-make test-env-start # starts Pocket ID on :1411 and seeds an API key
+# Acceptance tests need Docker and run against a real Pocket ID instance
+make test-env-start # starts Pocket ID on :1411 with a static API key
 POCKETID_BASE_URL=http://localhost:1411 POCKETID_API_TOKEN=test-terraform-provider-token-123456789 TF_ACC=1 go test -p 1 -tags acc ./internal/...
 make test-env-stop
 ```
@@ -27,7 +27,7 @@ make test-env-stop
 
 ## Critical gotchas
 
-- **Acceptance tests need the `acc` build tag and `-p 1`.** All packages share one Pocket ID instance, so running them in parallel makes tests see each other's resources. `scripts/prepare-test-db.sh` writes the hash of a known API key into the SQLite database because Pocket ID has no other way to bootstrap one.
+- **Acceptance tests need the `acc` build tag and `-p 1`.** All packages share one Pocket ID instance, so running them in parallel makes tests see each other's resources.
 - **Gate features on the Pocket ID version.** The provider supports older Pocket ID versions, so anything that needs a newer one calls `RequireMinVersion` with a `MinVersion*` constant from `internal/client/client.go`.
 - **Updates must not reset settings the provider doesn't manage.** Pocket ID's update endpoints replace the whole object, so read the current object first and copy over what the schema doesn't expose, like `preserveUnmanagedClientFields` does for OIDC clients.
 

@@ -173,9 +173,7 @@ jobs:
       - name: Start Pocket ID
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          sudo apt-get update && sudo apt-get install -y sqlite3
-          ./scripts/prepare-test-db.sh
+        run: ./scripts/start-test-env.sh
 
       - name: Run acceptance tests
         env:
@@ -230,9 +228,7 @@ jobs:
       - name: Start Pocket ID
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          sudo apt-get update && sudo apt-get install -y sqlite3
-          ./scripts/prepare-test-db.sh
+        run: ./scripts/start-test-env.sh
 
       - name: Run acceptance tests
         env:
@@ -333,9 +329,7 @@ jobs:
       - name: Start Pocket ID
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          sudo apt-get update && sudo apt-get install -y sqlite3
-          ./scripts/prepare-test-db.sh
+        run: ./scripts/start-test-env.sh
 
       - name: Apply and destroy the complete example
         working-directory: examples/complete
