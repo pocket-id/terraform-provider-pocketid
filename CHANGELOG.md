@@ -1,3 +1,14 @@
+## v3.0.0
+
+### Features
+
+- support Pocket ID v3 ([\#140](https://github.com/pocket-id/terraform-provider-pocketid/pull/140) by @stonith404)
+
+### Other
+
+- Bump the "all-dependencies" group with 1 update across multiple ecosystems ([\#139](https://github.com/pocket-id/terraform-provider-pocketid/pull/139) by @dependabot\[bot\])
+
+**Full Changelog**: https://github.com/pocket-id/terraform-provider-pocketid/compare/v2.6.0...v3.0.0
 ## v2.6.0
 
 ### Features
