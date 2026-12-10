@@ -371,6 +371,15 @@ func TestAccResourceUser_withLocale(t *testing.T) {
 					resource.TestCheckResourceAttr(resourceName, "locale", "en-US"),
 				),
 			},
+			// Removing the names and locale from the configuration clears them in Pocket ID
+			{
+				Config: testAccResourceUserConfig_withoutNames("locale-user", "locale@example.com"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr(resourceName, "locale"),
+					resource.TestCheckNoResourceAttr(resourceName, "first_name"),
+					resource.TestCheckNoResourceAttr(resourceName, "last_name"),
+				),
+			},
 		},
 	})
 }
@@ -458,6 +467,16 @@ resource "pocketid_user" "test" {
   locale     = %[3]q
 }
 `, username, email, locale)
+}
+
+func testAccResourceUserConfig_withoutNames(username, email string) string {
+	return fmt.Sprintf(`
+resource "pocketid_user" "test" {
+  username     = %[1]q
+  email        = %[2]q
+  display_name = "Locale User"
+}
+`, username, email)
 }
 
 func testAccResourceUserConfig_duplicate(username, email, label string) string {

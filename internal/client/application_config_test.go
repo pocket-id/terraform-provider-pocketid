@@ -1,8 +1,6 @@
 package client_test
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,115 +11,6 @@ import (
 	"github.com/pocket-id/terraform-provider-pocketid/internal/client"
 )
 
-func appConfigVariables() []client.AppConfigVariable {
-	return []client.AppConfigVariable{
-		{Key: "appName", Type: "string", Value: "My App"},
-		{Key: "sessionDuration", Type: "number", Value: "60"},
-		{Key: "homePageUrl", Type: "string", Value: "https://example.com"},
-		{Key: "smtpPassword", Type: "string", Value: "s3cret"},
-		{Key: "ldapEnabled", Type: "boolean", Value: "true"},
-		{Key: "ldapBindPassword", Type: "string", Value: "ldapsecret"},
-		{Key: "autoCreateOidcClientSecret", Type: "boolean", Value: "false"},
-	}
-}
-
-func TestGetApplicationConfig(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/api/application-configuration/all", r.URL.Path)
-		assert.Equal(t, "test-token", r.Header.Get("X-API-KEY"))
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(appConfigVariables())
-	}))
-	defer server.Close()
-
-	c, err := client.NewClient(server.URL, "test-token", false, 30)
-	require.NoError(t, err)
-
-	cfg, err := c.GetApplicationConfig(t.Context())
-	require.NoError(t, err)
-
-	assert.Equal(t, "My App", cfg.AppName)
-	assert.Equal(t, "60", cfg.SessionDuration)
-	assert.Equal(t, "https://example.com", cfg.HomePageURL)
-	assert.Equal(t, "s3cret", cfg.SmtpPassword)
-	assert.Equal(t, "true", cfg.LdapEnabled)
-	assert.Equal(t, "ldapsecret", cfg.LdapBindPassword)
-	assert.Equal(t, "false", cfg.AutoCreateOIDCClientSecret)
-	// Keys not present in the response stay at their zero value.
-	assert.Empty(t, cfg.AccentColor)
-}
-
-func TestUpdateApplicationConfig(t *testing.T) {
-	var receivedBody map[string]string
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPut, r.Method)
-		assert.Equal(t, "/api/application-configuration", r.URL.Path)
-
-		body, err := io.ReadAll(r.Body)
-		assert.NoError(t, err)
-		assert.NoError(t, json.Unmarshal(body, &receivedBody))
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode([]client.AppConfigVariable{
-			{Key: "appName", Type: "string", Value: "Updated App"},
-			{Key: "smtpHost", Type: "string", Value: "smtp.example.com"},
-		})
-	}))
-	defer server.Close()
-
-	c, err := client.NewClient(server.URL, "test-token", false, 30)
-	require.NoError(t, err)
-
-	updated, err := c.UpdateApplicationConfig(t.Context(), &client.ApplicationConfig{
-		AppName:  "Updated App",
-		SmtpHost: "smtp.example.com",
-	})
-	require.NoError(t, err)
-
-	// The PUT body should carry the JSON keys expected by Pocket ID.
-	assert.Equal(t, "Updated App", receivedBody["appName"])
-	assert.Equal(t, "smtp.example.com", receivedBody["smtpHost"])
-
-	// Response is parsed back from the key/value array.
-	assert.Equal(t, "Updated App", updated.AppName)
-	assert.Equal(t, "smtp.example.com", updated.SmtpHost)
-}
-
-func TestApplicationConfig_EmailSettingModesRoundTrip(t *testing.T) {
-	var receivedBody map[string]string
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodPut {
-			body, err := io.ReadAll(r.Body)
-			assert.NoError(t, err)
-			assert.NoError(t, json.Unmarshal(body, &receivedBody))
-		}
-		// Pocket ID >= 2.19.0 reports modes instead of the old toggles.
-		_ = json.NewEncoder(w).Encode([]client.AppConfigVariable{
-			{Key: "emailLoginNotificationMode", Type: "string", Value: "browserRecognition"},
-			{Key: "emailVerification", Type: "string", Value: "optional"},
-		})
-	}))
-	defer server.Close()
-
-	c, err := client.NewClient(server.URL, "test-token", false, 30)
-	require.NoError(t, err)
-
-	cfg, err := c.GetApplicationConfig(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, "browserRecognition", cfg.EmailLoginNotificationMode)
-	assert.Equal(t, "optional", cfg.EmailVerification)
-
-	_, err = c.UpdateApplicationConfig(t.Context(), cfg)
-	require.NoError(t, err)
-	assert.Equal(t, "browserRecognition", receivedBody["emailLoginNotificationMode"])
-	assert.Equal(t, "optional", receivedBody["emailVerification"])
-}
-
 func TestClient_UpdateApplicationImage(t *testing.T) {
 	image := []byte("\x89PNG\r\n\x1a\nnot-really-a-png")
 
@@ -130,12 +19,12 @@ func TestClient_UpdateApplicationImage(t *testing.T) {
 		wantPath  string
 		wantLight string
 	}{
-		{client.ApplicationImageLogo, "/api/application-images/logo", "true"},
-		{client.ApplicationImageDarkLogo, "/api/application-images/logo", "false"},
-		{client.ApplicationImageEmailLogo, "/api/application-images/email", ""},
-		{client.ApplicationImageBackground, "/api/application-images/background", ""},
-		{client.ApplicationImageFavicon, "/api/application-images/favicon", ""},
-		{client.ApplicationImageDefaultProfilePicture, "/api/application-images/default-profile-picture", ""},
+		{client.ApplicationImageLogo, "/api/admin/application-assets/logo", "true"},
+		{client.ApplicationImageDarkLogo, "/api/admin/application-assets/logo", "false"},
+		{client.ApplicationImageEmailLogo, "/api/admin/application-assets/email", ""},
+		{client.ApplicationImageBackground, "/api/admin/application-assets/background", ""},
+		{client.ApplicationImageFavicon, "/api/admin/application-assets/favicon", ""},
+		{client.ApplicationImageDefaultProfilePicture, "/api/admin/application-assets/default-profile-picture", ""},
 	}
 
 	for _, tt := range tests {
@@ -181,7 +70,7 @@ func TestClient_DeleteApplicationImage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "DELETE", r.Method)
-				assert.Equal(t, "/api/application-images/logo", r.URL.Path)
+				assert.Equal(t, "/api/admin/application-assets/logo", r.URL.Path)
 				assert.Equal(t, "false", r.URL.Query().Get("light"))
 				w.WriteHeader(tt.status)
 			}))
@@ -217,7 +106,7 @@ func TestClient_ApplicationImageSet(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "GET", r.Method)
-				assert.Equal(t, "/api/application-images/logo", r.URL.Path)
+				assert.Equal(t, "/api/application-assets/logo", r.URL.Path)
 				assert.Equal(t, "false", r.URL.Query().Get("light"))
 				assert.Equal(t, "false", r.URL.Query().Get("default"))
 				assert.NotEmpty(t, r.URL.Query().Get("skipCache"))

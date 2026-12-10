@@ -197,12 +197,12 @@ output "spa_client_id" {
 - `logo_url` (String) URL of the client's logo, downloaded by Pocket ID. When not set, a logo added outside Terraform is left untouched; removing a URL that Terraform set deletes the logo.
 - `logout_callback_urls` (List of String) List of allowed logout callback URLs for the OIDC client.
 - `pkce_enabled` (Boolean) Whether PKCE is enabled for this client. Defaults to true.
-- `requires_pushed_authorization_requests` (Boolean) Whether this client requires Pushed Authorization Requests (PAR, RFC 9126). Defaults to false. Applies to confidential clients only — Pocket ID coerces this to false for public clients (is_public = true). Enforced only by Pocket ID versions that support PAR (v2.9.0+); on older versions the value is stored in state but not enforced.
+- `requires_pushed_authorization_requests` (Boolean) Whether this client requires Pushed Authorization Requests (PAR, RFC 9126). Defaults to false. Applies to confidential clients only — Pocket ID coerces this to false for public clients (is_public = true).
 - `requires_reauthentication` (Boolean) Whether this client requires reauthentication for certain flows. Defaults to false.
 
 ### Read-Only
 
-- `client_secret_id` (String) Identifier of the client secret currently tracked by Terraform, used to revoke the previous secret when client_secret is rotated. Empty on Pocket ID versions before 2.14.0, which keep only one secret per client. Resources created before this attribute existed do not revoke their previous secret on the first rotation; revoke it in the Pocket ID UI.
+- `client_secret_id` (String) Identifier of the client secret currently tracked by Terraform, used to revoke the previous secret when client_secret is rotated.
 - `has_dark_logo` (Boolean) Whether the client has a dark-mode logo configured.
 - `has_logo` (Boolean) Whether the client has a logo configured.
 - `id` (String) The ID of the OIDC client.

@@ -4,21 +4,25 @@
 package provider_test
 
 import (
+	"bytes"
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 
 	"github.com/pocket-id/terraform-provider-pocketid/internal/client"
 )
 
-const (
-	canaryDescription      = "set-outside-terraform"
-	canaryAccessTokenMins  = int64(120)
-	canaryRefreshTokenMins = int64(4320)
-)
+// unmanagedClientFields are client settings the provider doesn't expose, set to values other than their defaults
+var unmanagedClientFields = map[string]any{
+	"notes":                       "set-outside-terraform",
+	"skipConsent":                 true,
+	"accessTokenDurationMinutes":  float64(120),
+	"refreshTokenDurationMinutes": float64(4320),
+}
 
 func testClient() (*client.Client, error) {
 	return client.NewClient(
@@ -29,63 +33,50 @@ func testClient() (*client.Client, error) {
 	)
 }
 
-// setUnmanagedClientFields sets, directly through the API, the client settings
-// the provider does not expose as attributes.
-func setUnmanagedClientFields(id string) error {
-	c, err := testClient()
+// apiRequest sends a JSON request to the test instance and decodes the response into out unless it is nil
+func apiRequest(method, path string, body, out any) error {
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-
-	current, err := c.GetClient(context.Background(), id)
+	req, err := http.NewRequest(method, os.Getenv("POCKETID_BASE_URL")+path, bytes.NewReader(payload)) //nolint:gosec,noctx // The URL points at the test instance from POCKETID_BASE_URL
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-API-Key", os.Getenv("POCKETID_API_TOKEN"))
 
-	req := &client.OIDCClientCreateRequest{
-		Name:                        current.Name,
-		CallbackURLs:                current.CallbackURLs,
-		LogoutCallbackURLs:          current.LogoutCallbackURLs,
-		IsPublic:                    current.IsPublic,
-		PkceEnabled:                 current.PkceEnabled,
-		IsGroupRestricted:           current.IsGroupRestricted,
-		Credentials:                 current.Credentials,
-		Description:                 canaryDescription,
-		SkipConsent:                 true,
-		AccessTokenDurationMinutes:  canaryAccessTokenMins,
-		RefreshTokenDurationMinutes: canaryRefreshTokenMins,
+	resp, err := http.DefaultClient.Do(req) //nolint:gosec // The URL points at the test instance from POCKETID_BASE_URL
+	if err != nil {
+		return err
 	}
+	defer func() { _ = resp.Body.Close() }()
 
-	_, err = c.UpdateClient(context.Background(), id, req)
-	return err
+	if resp.StatusCode >= 300 {
+		data, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("%s %s: %s: %s", method, path, resp.Status, data)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// checkUnmanagedClientFieldsPreserved verifies the values seeded by
-// setUnmanagedClientFields survived a provider-driven update.
-func checkUnmanagedClientFieldsPreserved(id string) error {
-	c, err := testClient()
-	if err != nil {
+// setUnmanagedFields sets, directly through the API, settings the provider does not expose as attributes
+func setUnmanagedFields(path string, fields map[string]any) error {
+	return apiRequest(http.MethodPatch, path, fields, nil)
+}
+
+// checkUnmanagedFieldsPreserved verifies the values set by setUnmanagedFields survived a provider-driven update
+func checkUnmanagedFieldsPreserved(path string, fields map[string]any) error {
+	var got map[string]any
+	if err := apiRequest(http.MethodGet, path, nil, &got); err != nil {
 		return err
 	}
-
-	got, err := c.GetClient(context.Background(), id)
-	if err != nil {
-		return err
-	}
-
-	if got.Description != canaryDescription {
-		return fmt.Errorf("description was reset: got %q, want %q", got.Description, canaryDescription)
-	}
-	if !got.SkipConsent {
-		return errors.New("skipConsent was reset to false")
-	}
-	if got.AccessTokenDurationMinutes != canaryAccessTokenMins {
-		return fmt.Errorf("accessTokenDurationMinutes was reset: got %d, want %d",
-			got.AccessTokenDurationMinutes, canaryAccessTokenMins)
-	}
-	if got.RefreshTokenDurationMinutes != canaryRefreshTokenMins {
-		return fmt.Errorf("refreshTokenDurationMinutes was reset: got %d, want %d",
-			got.RefreshTokenDurationMinutes, canaryRefreshTokenMins)
+	for key, want := range fields {
+		if !reflect.DeepEqual(got[key], want) {
+			return fmt.Errorf("%s was reset: got %v, want %v", key, got[key], want)
+		}
 	}
 	return nil
 }
@@ -142,29 +133,7 @@ const (
 // setClientLogoURL sets a client's logo directly through the API, the way an
 // operator would in the Pocket ID UI.
 func setClientLogoURL(id, logoURL string) error {
-	c, err := testClient()
-	if err != nil {
-		return err
-	}
-
-	current, err := c.GetClient(context.Background(), id)
-	if err != nil {
-		return err
-	}
-
-	req := &client.OIDCClientCreateRequest{
-		Name:               current.Name,
-		CallbackURLs:       current.CallbackURLs,
-		LogoutCallbackURLs: current.LogoutCallbackURLs,
-		IsPublic:           current.IsPublic,
-		PkceEnabled:        current.PkceEnabled,
-		IsGroupRestricted:  current.IsGroupRestricted,
-		Credentials:        current.Credentials,
-		LogoURL:            &logoURL,
-	}
-
-	_, err = c.UpdateClient(context.Background(), id, req)
-	return err
+	return apiRequest(http.MethodPatch, "/api/admin/clients/"+id, map[string]any{"logoUrl": logoURL}, nil)
 }
 
 // checkClientLogoFlags asserts which logos Pocket ID reports for a client.
@@ -210,7 +179,7 @@ func checkNoClientNamed(name string) error {
 
 // getClientLogo returns the logo image Pocket ID serves for a client.
 func getClientLogo(id string, light bool) ([]byte, error) {
-	url := fmt.Sprintf("%s/api/oidc/clients/%s/logo?light=%t", os.Getenv("POCKETID_BASE_URL"), id, light)
+	url := fmt.Sprintf("%s/api/clients/%s/logo?light=%t", os.Getenv("POCKETID_BASE_URL"), id, light)
 	resp, err := http.Get(url) //nolint:gosec,noctx // The URL points at the test instance from POCKETID_BASE_URL
 	if err != nil {
 		return nil, err

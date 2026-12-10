@@ -87,7 +87,76 @@ func TestAccResourceApplicationConfig_dataSource(t *testing.T) {
 	})
 }
 
-func TestAccResourceApplicationConfig_emailSettings(t *testing.T) {
+// TestAccResourceApplicationConfig_keepsUnconfiguredSettings checks that creating and updating the resource leave the settings it doesn't configure unchanged
+func TestAccResourceApplicationConfig_keepsUnconfiguredSettings(t *testing.T) {
+	resourceName := "pocketid_application_config.test"
+	appName := "tf-acc-" + acctest.RandString(8)
+
+	// Change a setting the configuration leaves out, as an admin would in the UI
+	setSessionDuration := func(value string) func() {
+		return func() {
+			c, err := testClient()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.UpdateApplicationConfig(context.Background(), map[string]string{"sessionDuration": value}); err != nil {
+				t.Fatalf("setting session duration: %v", err)
+			}
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				PreConfig: setSessionDuration("77"),
+				Config:    testAccResourceApplicationConfigConfig_appName(appName),
+				Check:     checkSessionDuration(resourceName, "77"),
+			},
+			{
+				PreConfig: setSessionDuration("78"),
+				Config:    testAccResourceApplicationConfigConfig_appName(appName + "-2"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "app_name", appName+"-2"),
+					checkSessionDuration(resourceName, "78"),
+				),
+			},
+		},
+	})
+}
+
+// checkSessionDuration asserts the session duration both in the state and in Pocket ID
+func checkSessionDuration(resourceName, want string) resource.TestCheckFunc {
+	return resource.ComposeAggregateTestCheckFunc(
+		resource.TestCheckResourceAttr(resourceName, "session_duration", want),
+		func(*terraform.State) error {
+			c, err := testClient()
+			if err != nil {
+				return err
+			}
+			cfg, err := c.GetApplicationConfig(context.Background())
+			if err != nil {
+				return err
+			}
+			if cfg["sessionDuration"] != want {
+				return fmt.Errorf("session duration in Pocket ID = %q, want %q", cfg["sessionDuration"], want)
+			}
+			return nil
+		},
+	)
+}
+
+func testAccResourceApplicationConfigConfig_appName(appName string) string {
+	return fmt.Sprintf(`
+resource "pocketid_application_config" "test" {
+  app_name = %[1]q
+}
+`, appName)
+}
+
+// TestAccResourceApplicationConfig_smtp checks that a configured SMTP password, which Pocket ID only returns redacted, doesn't show a diff
+func TestAccResourceApplicationConfig_smtp(t *testing.T) {
 	resourceName := "pocketid_application_config.test"
 
 	resource.Test(t, resource.TestCase{
@@ -95,35 +164,37 @@ func TestAccResourceApplicationConfig_emailSettings(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccResourceApplicationConfigConfig_emailSettings("email_login_notification_mode", "always", "email_verification", "optional"),
+				Config: testAccResourceApplicationConfigConfig_smtp("secret-1", "optional"),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(resourceName, "email_login_notification_mode", "always"),
+					resource.TestCheckResourceAttr(resourceName, "smtp_enabled", "true"),
+					resource.TestCheckResourceAttr(resourceName, "smtp_password", "secret-1"),
 					resource.TestCheckResourceAttr(resourceName, "email_verification", "optional"),
 				),
 			},
 			{
-				Config: testAccResourceApplicationConfigConfig_emailSettings("email_login_notification_mode", "disabled", "email_verification", "disabled"),
+				Config: testAccResourceApplicationConfigConfig_smtp("secret-2", "disabled"),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr(resourceName, "email_login_notification_mode", "disabled"),
+					resource.TestCheckResourceAttr(resourceName, "smtp_password", "secret-2"),
 					resource.TestCheckResourceAttr(resourceName, "email_verification", "disabled"),
 				),
-			},
-			// The toggles replaced by modes in Pocket ID 2.19.0 are rejected.
-			{
-				Config:      testAccResourceApplicationConfigConfig_emailSettings("email_login_notification_enabled", "true", "email_verification_enabled", "true"),
-				ExpectError: regexp.MustCompile(`Pocket ID 2.19.0 removed email_login_notification_enabled`),
 			},
 		},
 	})
 }
 
-func testAccResourceApplicationConfigConfig_emailSettings(notificationAttr, notification, verificationAttr, verification string) string {
+func testAccResourceApplicationConfigConfig_smtp(password, emailVerification string) string {
 	return fmt.Sprintf(`
 resource "pocketid_application_config" "test" {
-  %[1]s = %[2]q
-  %[3]s = %[4]q
+  smtp_enabled       = "true"
+  smtp_host          = "smtp.example.com"
+  smtp_port          = "587"
+  smtp_from          = "no-reply@example.com"
+  smtp_user          = "smtp-user"
+  smtp_password      = %[1]q
+  smtp_tls           = "starttls"
+  email_verification = %[2]q
 }
-`, notificationAttr, notification, verificationAttr, verification)
+`, password, emailVerification)
 }
 
 func testAccResourceApplicationConfigConfig_basic(appName, sessionDuration string) string {
@@ -163,7 +234,7 @@ var applicationImages = []struct {
 // getApplicationImage returns the custom version of an application image
 // Pocket ID serves, and false when none is set.
 func getApplicationImage(image client.ApplicationImage) ([]byte, bool, error) {
-	u, err := url.Parse(os.Getenv("POCKETID_BASE_URL") + "/api/application-images/" + string(image))
+	u, err := url.Parse(os.Getenv("POCKETID_BASE_URL") + image.ReadPath())
 	if err != nil {
 		return nil, false, err
 	}

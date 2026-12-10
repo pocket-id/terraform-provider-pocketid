@@ -508,9 +508,7 @@ func TestAccResourceClient_requiresPushedAuthorizationRequests(t *testing.T) {
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
-			// Set PAR to true. On Pocket ID <= v2.8.0 the API does not echo the
-			// field, so the provider preserves the configured value (no
-			// inconsistent-result error, no perpetual diff).
+			// Set PAR to true
 			{
 				Config: testAccResourceClientConfig_par("par-client", true),
 				Check: resource.ComposeAggregateTestCheckFunc(
@@ -667,10 +665,7 @@ resource "pocketid_client" "test" {
 	})
 }
 
-// TestAccResourceClient_preservesUnmanagedFields checks that updating a managed
-// attribute does not reset settings the provider does not expose. The update
-// endpoint replaces the client in full, so anything the provider omits from the
-// payload is reset server-side.
+// TestAccResourceClient_preservesUnmanagedFields checks that updating a managed attribute does not reset settings the provider does not expose
 func TestAccResourceClient_preservesUnmanagedFields(t *testing.T) {
 	resourceName := "pocketid_client.test"
 
@@ -693,7 +688,7 @@ func TestAccResourceClient_preservesUnmanagedFields(t *testing.T) {
 				// Set the unmanaged fields out of band, the way an operator
 				// would in the Pocket ID UI.
 				PreConfig: func() {
-					if err := setUnmanagedClientFields(clientID); err != nil {
+					if err := setUnmanagedFields("/api/admin/clients/"+clientID, unmanagedClientFields); err != nil {
 						t.Fatalf("seeding unmanaged fields: %v", err)
 					}
 				},
@@ -702,7 +697,7 @@ func TestAccResourceClient_preservesUnmanagedFields(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(resourceName, "name", "preserve-test-renamed"),
 					func(*terraform.State) error {
-						return checkUnmanagedClientFieldsPreserved(clientID)
+						return checkUnmanagedFieldsPreserved("/api/admin/clients/"+clientID, unmanagedClientFields)
 					},
 				),
 			},
@@ -710,10 +705,8 @@ func TestAccResourceClient_preservesUnmanagedFields(t *testing.T) {
 	})
 }
 
-// TestAccResourceClient_secretRotationRevokesPrevious checks that rotating
-// client_secret revokes the secret it replaced. From Pocket ID 2.14.0 the
-// create-secret endpoint is additive, so without an explicit revoke the old
-// secret stays usable indefinitely.
+// TestAccResourceClient_secretRotationRevokesPrevious checks that rotating client_secret revokes the secret it replaced
+// The create-secret endpoint is additive, so without an explicit revoke the old secret stays usable indefinitely
 func TestAccResourceClient_secretRotationRevokesPrevious(t *testing.T) {
 	resourceName := "pocketid_client.test"
 	initialSecret := "revoke-initial-0123456789abcdef"

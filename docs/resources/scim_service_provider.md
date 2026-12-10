@@ -26,7 +26,7 @@ resource "pocketid_scim_service_provider" "example" {
   token     = var.scim_bearer_token
 }
 
-# The bearer token is sensitive and is read back from the API on refresh.
+# The bearer token is sensitive and Pocket ID never returns it
 variable "scim_bearer_token" {
   description = "Bearer token used to authenticate against the SCIM endpoint"
   type        = string
@@ -50,7 +50,9 @@ output "scim_service_provider_id" {
 
 ### Optional
 
-- `token` (String, Sensitive) The bearer token used to authenticate against the SCIM endpoint. This value is sensitive.
+- `disabled` (Boolean) Whether synchronization to the SCIM endpoint is paused.
+- `skip_cert_verify` (Boolean) Whether to skip verifying the TLS certificate of the SCIM endpoint.
+- `token` (String, Sensitive) The bearer token used to authenticate against the SCIM endpoint. Pocket ID never returns it, so a token changed outside Terraform isn't detected, and an imported resource only gets one after the next apply.
 
 ### Read-Only
 

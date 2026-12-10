@@ -21,11 +21,9 @@ Manages the global application configuration of a Pocket ID instance. This is a 
 resource "pocketid_application_config" "this" {
   app_name         = "My Company SSO"
   session_duration = "60"
-  accent_color     = "#3b82f6"
 
   allow_user_signups = "disabled"
   require_user_email = "true"
-  disable_animations = "false"
   emails_verified    = "false"
 }
 
@@ -33,6 +31,7 @@ resource "pocketid_application_config" "this" {
 resource "pocketid_application_config" "with_smtp" {
   app_name = "My Company SSO"
 
+  smtp_enabled          = "true"
   smtp_host             = "smtp.example.com"
   smtp_port             = "587"
   smtp_from             = "no-reply@example.com"
@@ -41,8 +40,7 @@ resource "pocketid_application_config" "with_smtp" {
   smtp_tls              = "starttls"
   smtp_skip_cert_verify = "false"
 
-  email_login_notification_mode = "browserRecognition"
-  email_verification            = "optional"
+  email_verification = "optional"
 }
 
 # Example: brand the instance with image files next to the configuration
@@ -66,32 +64,26 @@ resource "pocketid_application_config" "with_branding" {
 
 ### Optional
 
-- `accent_color` (String) Accent color used in the UI.
 - `allow_own_account_edit` (String) Whether users can edit their own account ("true" or "false").
 - `allow_user_signups` (String) User signup mode: "disabled", "withToken", or "open".
 - `app_name` (String) The name of the application.
 - `background_image` (Attributes) The sign-in page background image. (see [below for nested schema](#nestedatt--background_image))
 - `dark_logo` (Attributes) The application logo in dark mode. (see [below for nested schema](#nestedatt--dark_logo))
 - `default_profile_picture` (Attributes) The profile picture of users without their own. (see [below for nested schema](#nestedatt--default_profile_picture))
-- `disable_animations` (String) Whether to disable UI animations ("true" or "false").
-- `email_api_key_expiration_enabled` (String) Whether API key expiration emails are enabled ("true" or "false").
-- `email_login_notification_enabled` (String, Deprecated) Whether login notification emails are enabled ("true" or "false"). Pocket ID < 2.19.0 only.
-- `email_login_notification_mode` (String) When to send login notification emails: "disabled", "always", "ipAndUserAgent", or "browserRecognition". Requires Pocket ID >= 2.19.0.
 - `email_logo` (Attributes) The logo used in emails. (see [below for nested schema](#nestedatt--email_logo))
-- `email_one_time_access_as_admin_enabled` (String) Whether admins can use one-time access email links ("true" or "false").
-- `email_one_time_access_as_unauthenticated_enabled` (String) Whether unauthenticated users can request one-time access email links ("true" or "false").
-- `email_verification` (String) Email verification mode: "disabled", "optional", or "required". "required" needs require_user_email = "true", emails_verified = "false", and SMTP host and sender set. Requires Pocket ID >= 2.19.0.
-- `email_verification_enabled` (String, Deprecated) Whether email verification is enabled ("true" or "false"). Pocket ID < 2.19.0 only.
+- `email_verification` (String) Email verification mode: "disabled", "optional", or "required". "required" needs require_user_email = "true", emails_verified = "false", and smtp_enabled = "true".
 - `emails_verified` (String) Whether user emails are considered verified ("true" or "false").
 - `favicon` (Attributes) The favicon. (see [below for nested schema](#nestedatt--favicon))
 - `home_page_url` (String) URL of the application home page.
 - `ldap_admin_group_name` (String) LDAP group name granting admin privileges.
+- `ldap_allow_profile_picture_override` (String) Whether LDAP users can change the profile picture synced from LDAP ("true" or "false").
 - `ldap_attribute_group_member` (String) LDAP attribute for group membership.
 - `ldap_attribute_group_name` (String) LDAP attribute for the group name.
 - `ldap_attribute_group_unique_identifier` (String) LDAP attribute for the group unique identifier.
 - `ldap_attribute_user_display_name` (String) LDAP attribute for the user display name.
 - `ldap_attribute_user_email` (String) LDAP attribute for the user email.
 - `ldap_attribute_user_first_name` (String) LDAP attribute for the user first name.
+- `ldap_attribute_user_language` (String) LDAP attribute for the user language.
 - `ldap_attribute_user_last_name` (String) LDAP attribute for the user last name.
 - `ldap_attribute_user_profile_picture` (String) LDAP attribute for the user profile picture.
 - `ldap_attribute_user_unique_identifier` (String) LDAP attribute for the user unique identifier.
@@ -110,6 +102,7 @@ resource "pocketid_application_config" "with_branding" {
 - `session_duration` (String) Session duration in minutes.
 - `signup_default_custom_claims` (String) JSON object of custom claims assigned to users created via signup.
 - `signup_default_user_group_ids` (String) JSON array of user group IDs assigned to users created via signup.
+- `smtp_enabled` (String) Whether Pocket ID sends emails ("true" or "false"). Needs the SMTP host and sender to be set.
 - `smtp_from` (String) Email address used as the sender.
 - `smtp_host` (String) SMTP server host.
 - `smtp_password` (String, Sensitive) SMTP authentication password.

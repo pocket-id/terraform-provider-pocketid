@@ -30,7 +30,8 @@ type applicationConfigDataSource struct {
 	client *client.Client
 }
 
-// applicationConfigDataSourceModel describes the data source data model.
+// applicationConfigDataSourceModel describes the data source data model
+// It leaves out the SMTP and LDAP passwords because Pocket ID never returns them
 type applicationConfigDataSourceModel struct {
 	ID types.String `tfsdk:"id"`
 
@@ -38,34 +39,24 @@ type applicationConfigDataSourceModel struct {
 	SessionDuration           types.String `tfsdk:"session_duration"`
 	HomePageURL               types.String `tfsdk:"home_page_url"`
 	EmailsVerified            types.String `tfsdk:"emails_verified"`
-	DisableAnimations         types.String `tfsdk:"disable_animations"`
 	AllowOwnAccountEdit       types.String `tfsdk:"allow_own_account_edit"`
 	AllowUserSignups          types.String `tfsdk:"allow_user_signups"`
 	SignupDefaultUserGroupIDs types.String `tfsdk:"signup_default_user_group_ids"`
 	SignupDefaultCustomClaims types.String `tfsdk:"signup_default_custom_claims"`
-	AccentColor               types.String `tfsdk:"accent_color"`
 	RequireUserEmail          types.String `tfsdk:"require_user_email"`
 
+	SmtpEnabled        types.String `tfsdk:"smtp_enabled"`
 	SmtpHost           types.String `tfsdk:"smtp_host"`
 	SmtpPort           types.String `tfsdk:"smtp_port"`
 	SmtpFrom           types.String `tfsdk:"smtp_from"`
 	SmtpUser           types.String `tfsdk:"smtp_user"`
-	SmtpPassword       types.String `tfsdk:"smtp_password"`
 	SmtpTls            types.String `tfsdk:"smtp_tls"`
 	SmtpSkipCertVerify types.String `tfsdk:"smtp_skip_cert_verify"`
-
-	EmailOneTimeAccessAsAdminEnabled           types.String `tfsdk:"email_one_time_access_as_admin_enabled"`
-	EmailOneTimeAccessAsUnauthenticatedEnabled types.String `tfsdk:"email_one_time_access_as_unauthenticated_enabled"`
-	EmailLoginNotificationEnabled              types.String `tfsdk:"email_login_notification_enabled"`
-	EmailApiKeyExpirationEnabled               types.String `tfsdk:"email_api_key_expiration_enabled"`
-	EmailVerificationEnabled                   types.String `tfsdk:"email_verification_enabled"`
-	EmailLoginNotificationMode                 types.String `tfsdk:"email_login_notification_mode"`
-	EmailVerification                          types.String `tfsdk:"email_verification"`
+	EmailVerification  types.String `tfsdk:"email_verification"`
 
 	LdapEnabled                        types.String `tfsdk:"ldap_enabled"`
 	LdapUrl                            types.String `tfsdk:"ldap_url"`
 	LdapBindDn                         types.String `tfsdk:"ldap_bind_dn"`
-	LdapBindPassword                   types.String `tfsdk:"ldap_bind_password"`
 	LdapBase                           types.String `tfsdk:"ldap_base"`
 	LdapUserSearchFilter               types.String `tfsdk:"ldap_user_search_filter"`
 	LdapUserGroupSearchFilter          types.String `tfsdk:"ldap_user_group_search_filter"`
@@ -77,11 +68,59 @@ type applicationConfigDataSourceModel struct {
 	LdapAttributeUserLastName          types.String `tfsdk:"ldap_attribute_user_last_name"`
 	LdapAttributeUserDisplayName       types.String `tfsdk:"ldap_attribute_user_display_name"`
 	LdapAttributeUserProfilePicture    types.String `tfsdk:"ldap_attribute_user_profile_picture"`
+	LdapAttributeUserLanguage          types.String `tfsdk:"ldap_attribute_user_language"`
 	LdapAttributeGroupMember           types.String `tfsdk:"ldap_attribute_group_member"`
 	LdapAttributeGroupUniqueIdentifier types.String `tfsdk:"ldap_attribute_group_unique_identifier"`
 	LdapAttributeGroupName             types.String `tfsdk:"ldap_attribute_group_name"`
 	LdapAdminGroupName                 types.String `tfsdk:"ldap_admin_group_name"`
 	LdapSoftDeleteUsers                types.String `tfsdk:"ldap_soft_delete_users"`
+	LdapAllowProfilePictureOverride    types.String `tfsdk:"ldap_allow_profile_picture_override"`
+}
+
+// fields maps each Pocket ID configuration key to the attribute that holds it
+func (m *applicationConfigDataSourceModel) fields() map[string]*types.String {
+	return map[string]*types.String{
+		"appName":                   &m.AppName,
+		"sessionDuration":           &m.SessionDuration,
+		"homePageUrl":               &m.HomePageURL,
+		"emailsVerified":            &m.EmailsVerified,
+		"allowOwnAccountEdit":       &m.AllowOwnAccountEdit,
+		"allowUserSignups":          &m.AllowUserSignups,
+		"signupDefaultUserGroupIDs": &m.SignupDefaultUserGroupIDs,
+		"signupDefaultCustomClaims": &m.SignupDefaultCustomClaims,
+		"requireUserEmail":          &m.RequireUserEmail,
+
+		"smtpEnabled":        &m.SmtpEnabled,
+		"smtpHost":           &m.SmtpHost,
+		"smtpPort":           &m.SmtpPort,
+		"smtpFrom":           &m.SmtpFrom,
+		"smtpUser":           &m.SmtpUser,
+		"smtpTls":            &m.SmtpTls,
+		"smtpSkipCertVerify": &m.SmtpSkipCertVerify,
+		"emailVerification":  &m.EmailVerification,
+
+		"ldapEnabled":                        &m.LdapEnabled,
+		"ldapUrl":                            &m.LdapUrl,
+		"ldapBindDn":                         &m.LdapBindDn,
+		"ldapBase":                           &m.LdapBase,
+		"ldapUserSearchFilter":               &m.LdapUserSearchFilter,
+		"ldapUserGroupSearchFilter":          &m.LdapUserGroupSearchFilter,
+		"ldapSkipCertVerify":                 &m.LdapSkipCertVerify,
+		"ldapAttributeUserUniqueIdentifier":  &m.LdapAttributeUserUniqueIdentifier,
+		"ldapAttributeUserUsername":          &m.LdapAttributeUserUsername,
+		"ldapAttributeUserEmail":             &m.LdapAttributeUserEmail,
+		"ldapAttributeUserFirstName":         &m.LdapAttributeUserFirstName,
+		"ldapAttributeUserLastName":          &m.LdapAttributeUserLastName,
+		"ldapAttributeUserDisplayName":       &m.LdapAttributeUserDisplayName,
+		"ldapAttributeUserProfilePicture":    &m.LdapAttributeUserProfilePicture,
+		"ldapAttributeUserLanguage":          &m.LdapAttributeUserLanguage,
+		"ldapAttributeGroupMember":           &m.LdapAttributeGroupMember,
+		"ldapAttributeGroupUniqueIdentifier": &m.LdapAttributeGroupUniqueIdentifier,
+		"ldapAttributeGroupName":             &m.LdapAttributeGroupName,
+		"ldapAdminGroupName":                 &m.LdapAdminGroupName,
+		"ldapSoftDeleteUsers":                &m.LdapSoftDeleteUsers,
+		"ldapAllowProfilePictureOverride":    &m.LdapAllowProfilePictureOverride,
+	}
 }
 
 func computedString(description string, sensitive bool) schema.StringAttribute {
@@ -111,34 +150,25 @@ func (d *applicationConfigDataSource) Schema(_ context.Context, _ datasource.Sch
 			"session_duration":              computedString("Session duration in minutes.", false),
 			"home_page_url":                 computedString("URL of the application home page.", false),
 			"emails_verified":               computedString("Whether user emails are considered verified.", false),
-			"disable_animations":            computedString("Whether UI animations are disabled.", false),
 			"allow_own_account_edit":        computedString("Whether users can edit their own account.", false),
 			"allow_user_signups":            computedString("User signup mode.", false),
 			"signup_default_user_group_ids": computedString("JSON array of user group IDs assigned to users created via signup.", false),
 			"signup_default_custom_claims":  computedString("JSON object of custom claims assigned to users created via signup.", false),
-			"accent_color":                  computedString("Accent color used in the UI.", false),
 			"require_user_email":            computedString("Whether a user email is required.", false),
 
+			"smtp_enabled":          computedString("Whether Pocket ID sends emails.", false),
 			"smtp_host":             computedString("SMTP server host.", false),
 			"smtp_port":             computedString("SMTP server port.", false),
 			"smtp_from":             computedString("Email address used as the sender.", false),
 			"smtp_user":             computedString("SMTP authentication user.", false),
-			"smtp_password":         computedString("SMTP authentication password.", true),
 			"smtp_tls":              computedString("SMTP TLS mode.", false),
 			"smtp_skip_cert_verify": computedString("Whether SMTP certificate verification is skipped.", false),
 
-			"email_one_time_access_as_admin_enabled":           computedString("Whether admins can use one-time access email links.", false),
-			"email_one_time_access_as_unauthenticated_enabled": computedString("Whether unauthenticated users can request one-time access email links.", false),
-			"email_login_notification_enabled":                 computedString("Whether login notification emails are enabled. Pocket ID < 2.19.0 only; empty on newer versions.", false),
-			"email_api_key_expiration_enabled":                 computedString("Whether API key expiration emails are enabled.", false),
-			"email_verification_enabled":                       computedString("Whether email verification is enabled. Pocket ID < 2.19.0 only; empty on newer versions.", false),
-			"email_login_notification_mode":                    computedString("When login notification emails are sent. Pocket ID >= 2.19.0 only; empty on older versions.", false),
-			"email_verification":                               computedString("Email verification mode. Pocket ID >= 2.19.0 only; empty on older versions.", false),
+			"email_verification": computedString("Email verification mode.", false),
 
 			"ldap_enabled":                           computedString("Whether LDAP integration is enabled.", false),
 			"ldap_url":                               computedString("LDAP server URL.", false),
 			"ldap_bind_dn":                           computedString("LDAP bind DN.", false),
-			"ldap_bind_password":                     computedString("LDAP bind password.", true),
 			"ldap_base":                              computedString("LDAP search base.", false),
 			"ldap_user_search_filter":                computedString("LDAP user search filter.", false),
 			"ldap_user_group_search_filter":          computedString("LDAP user group search filter.", false),
@@ -150,11 +180,13 @@ func (d *applicationConfigDataSource) Schema(_ context.Context, _ datasource.Sch
 			"ldap_attribute_user_last_name":          computedString("LDAP attribute for the user last name.", false),
 			"ldap_attribute_user_display_name":       computedString("LDAP attribute for the user display name.", false),
 			"ldap_attribute_user_profile_picture":    computedString("LDAP attribute for the user profile picture.", false),
+			"ldap_attribute_user_language":           computedString("LDAP attribute for the user language.", false),
 			"ldap_attribute_group_member":            computedString("LDAP attribute for group membership.", false),
 			"ldap_attribute_group_unique_identifier": computedString("LDAP attribute for the group unique identifier.", false),
 			"ldap_attribute_group_name":              computedString("LDAP attribute for the group name.", false),
 			"ldap_admin_group_name":                  computedString("LDAP group name granting admin privileges.", false),
 			"ldap_soft_delete_users":                 computedString("Whether users removed from LDAP are soft-deleted.", false),
+			"ldap_allow_profile_picture_override":    computedString("Whether LDAP users can change the profile picture synced from LDAP.", false),
 		},
 	}
 }
@@ -190,57 +222,9 @@ func (d *applicationConfigDataSource) Read(ctx context.Context, _ datasource.Rea
 		return
 	}
 
-	data := applicationConfigDataSourceModel{
-		ID: types.StringValue(applicationConfigID),
-
-		AppName:                   types.StringValue(cfg.AppName),
-		SessionDuration:           types.StringValue(cfg.SessionDuration),
-		HomePageURL:               types.StringValue(cfg.HomePageURL),
-		EmailsVerified:            types.StringValue(cfg.EmailsVerified),
-		DisableAnimations:         types.StringValue(cfg.DisableAnimations),
-		AllowOwnAccountEdit:       types.StringValue(cfg.AllowOwnAccountEdit),
-		AllowUserSignups:          types.StringValue(cfg.AllowUserSignups),
-		SignupDefaultUserGroupIDs: types.StringValue(cfg.SignupDefaultUserGroupIDs),
-		SignupDefaultCustomClaims: types.StringValue(cfg.SignupDefaultCustomClaims),
-		AccentColor:               types.StringValue(cfg.AccentColor),
-		RequireUserEmail:          types.StringValue(cfg.RequireUserEmail),
-
-		SmtpHost:           types.StringValue(cfg.SmtpHost),
-		SmtpPort:           types.StringValue(cfg.SmtpPort),
-		SmtpFrom:           types.StringValue(cfg.SmtpFrom),
-		SmtpUser:           types.StringValue(cfg.SmtpUser),
-		SmtpPassword:       types.StringValue(cfg.SmtpPassword),
-		SmtpTls:            types.StringValue(cfg.SmtpTls),
-		SmtpSkipCertVerify: types.StringValue(cfg.SmtpSkipCertVerify),
-
-		EmailOneTimeAccessAsAdminEnabled:           types.StringValue(cfg.EmailOneTimeAccessAsAdminEnabled),
-		EmailOneTimeAccessAsUnauthenticatedEnabled: types.StringValue(cfg.EmailOneTimeAccessAsUnauthenticatedEnabled),
-		EmailLoginNotificationEnabled:              types.StringValue(cfg.EmailLoginNotificationEnabled),
-		EmailApiKeyExpirationEnabled:               types.StringValue(cfg.EmailApiKeyExpirationEnabled),
-		EmailVerificationEnabled:                   types.StringValue(cfg.EmailVerificationEnabled),
-		EmailLoginNotificationMode:                 types.StringValue(cfg.EmailLoginNotificationMode),
-		EmailVerification:                          types.StringValue(cfg.EmailVerification),
-
-		LdapEnabled:                        types.StringValue(cfg.LdapEnabled),
-		LdapUrl:                            types.StringValue(cfg.LdapUrl),
-		LdapBindDn:                         types.StringValue(cfg.LdapBindDn),
-		LdapBindPassword:                   types.StringValue(cfg.LdapBindPassword),
-		LdapBase:                           types.StringValue(cfg.LdapBase),
-		LdapUserSearchFilter:               types.StringValue(cfg.LdapUserSearchFilter),
-		LdapUserGroupSearchFilter:          types.StringValue(cfg.LdapUserGroupSearchFilter),
-		LdapSkipCertVerify:                 types.StringValue(cfg.LdapSkipCertVerify),
-		LdapAttributeUserUniqueIdentifier:  types.StringValue(cfg.LdapAttributeUserUniqueIdentifier),
-		LdapAttributeUserUsername:          types.StringValue(cfg.LdapAttributeUserUsername),
-		LdapAttributeUserEmail:             types.StringValue(cfg.LdapAttributeUserEmail),
-		LdapAttributeUserFirstName:         types.StringValue(cfg.LdapAttributeUserFirstName),
-		LdapAttributeUserLastName:          types.StringValue(cfg.LdapAttributeUserLastName),
-		LdapAttributeUserDisplayName:       types.StringValue(cfg.LdapAttributeUserDisplayName),
-		LdapAttributeUserProfilePicture:    types.StringValue(cfg.LdapAttributeUserProfilePicture),
-		LdapAttributeGroupMember:           types.StringValue(cfg.LdapAttributeGroupMember),
-		LdapAttributeGroupUniqueIdentifier: types.StringValue(cfg.LdapAttributeGroupUniqueIdentifier),
-		LdapAttributeGroupName:             types.StringValue(cfg.LdapAttributeGroupName),
-		LdapAdminGroupName:                 types.StringValue(cfg.LdapAdminGroupName),
-		LdapSoftDeleteUsers:                types.StringValue(cfg.LdapSoftDeleteUsers),
+	data := applicationConfigDataSourceModel{ID: types.StringValue(applicationConfigID)}
+	for key, field := range data.fields() {
+		*field = types.StringValue(cfg[key])
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

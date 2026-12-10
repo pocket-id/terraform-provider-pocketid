@@ -11,24 +11,11 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
-	"reflect"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	goversion "github.com/hashicorp/go-version"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
-)
-
-// Minimum Pocket ID versions required for certain features.
-const (
-	MinVersionCustomUserID       = "2.12.0"
-	MinVersionCustomClientSecret = "2.12.0"
-
-	// MinVersionClientSecretsEndpoint is the first version that serves the
-	// plural /secrets endpoint, which replaced /secret.
-	MinVersionClientSecretsEndpoint = "2.14.0"
 )
 
 const contentTypeJSON = "application/json"
@@ -38,9 +25,6 @@ type Client struct {
 	baseURL    string
 	apiToken   string
 	httpClient *http.Client
-
-	versionMu     sync.Mutex
-	cachedVersion *goversion.Version
 }
 
 // RateLimitError represents a 429 rate limit error with optional Retry-After information
@@ -85,71 +69,6 @@ func NewClient(baseURL, apiToken string, skipTLSVerify bool, timeout int64) (*Cl
 	}, nil
 }
 
-func (c *Client) currentVersion(ctx context.Context) (*goversion.Version, error) {
-	c.versionMu.Lock()
-	defer c.versionMu.Unlock()
-
-	if c.cachedVersion != nil {
-		return c.cachedVersion, nil
-	}
-
-	body, err := c.doRequest(ctx, "GET", "/api/version/current", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var result VersionResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("error unmarshaling response: %w", err)
-	}
-
-	v, err := goversion.NewVersion(result.CurrentVersion)
-	if err != nil {
-		return nil, fmt.Errorf("error parsing Pocket ID version %q: %w", result.CurrentVersion, err)
-	}
-
-	c.cachedVersion = v
-	return v, nil
-}
-
-func (c *Client) RequireMinVersion(ctx context.Context, feature, minVersion string) error {
-	current, err := c.currentVersion(ctx)
-	if err != nil {
-		return fmt.Errorf(
-			"could not determine the connected Pocket ID version to verify compatibility with %s (requires Pocket ID >= %s): %w",
-			feature, minVersion, err,
-		)
-	}
-
-	min, err := goversion.NewVersion(minVersion)
-	if err != nil {
-		return fmt.Errorf("invalid minimum version %q: %w", minVersion, err)
-	}
-
-	if current.LessThan(min) {
-		return fmt.Errorf(
-			"%s requires Pocket ID >= %s, but the connected instance is running %s",
-			feature, minVersion, current.Original(),
-		)
-	}
-
-	return nil
-}
-
-// usesClientSecretsEndpoint reports whether the connected instance serves the
-// plural /secrets endpoint that replaced /secret in 2.14.0. When the version
-// cannot be determined, because /api/version/current only exists since 2.3.0 or
-// because the instance reports a non-semver version, fall back to the legacy
-// endpoint.
-func (c *Client) usesClientSecretsEndpoint(ctx context.Context) bool {
-	current, err := c.currentVersion(ctx)
-	if err != nil {
-		return false
-	}
-
-	return !current.LessThan(goversion.Must(goversion.NewVersion(MinVersionClientSecretsEndpoint)))
-}
-
 // doRequest performs an HTTP request to the Pocket ID API
 func (c *Client) doRequest(ctx context.Context, method, endpoint string, body interface{}) ([]byte, error) {
 	var jsonBody []byte
@@ -161,6 +80,16 @@ func (c *Client) doRequest(ctx context.Context, method, endpoint string, body in
 		}
 	}
 	return c.doRawRequest(ctx, method, endpoint, contentTypeJSON, jsonBody)
+}
+
+// waitBeforeRetry waits out the backoff unless the context ends first, and is a variable so tests can skip the wait
+var waitBeforeRetry = func(ctx context.Context, backoff time.Duration) error {
+	select {
+	case <-time.After(backoff):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // doRawRequest performs an HTTP request with a pre-encoded body, retrying
@@ -194,11 +123,8 @@ func (c *Client) doRawRequest(ctx context.Context, method, endpoint, contentType
 				"backoff": backoff.String(),
 			})
 
-			select {
-			case <-time.After(backoff):
-				// Continue with retry
-			case <-ctx.Done():
-				return nil, fmt.Errorf("context cancelled during retry backoff: %w", ctx.Err())
+			if err := waitBeforeRetry(ctx, backoff); err != nil {
+				return nil, fmt.Errorf("context cancelled during retry backoff: %w", err)
 			}
 		}
 
@@ -350,39 +276,25 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 		"body": string(respBody),
 	})
 
-	// Check for errors
+	// Report the detail of a problem response, falling back to the raw body when there is none
 	if resp.StatusCode >= 400 {
-		var errResp ErrorResponse
-		if err := json.Unmarshal(respBody, &errResp); err != nil {
-			tflog.Error(ctx, "API Error Response", map[string]interface{}{
-				"status_code": resp.StatusCode,
-				"raw_body":    string(respBody),
-			})
-			// Handle rate limit errors with Retry-After header
-			if resp.StatusCode == http.StatusTooManyRequests {
-				retryAfter := resp.Header.Get("Retry-After")
-				return nil, &RateLimitError{
-					StatusCode: resp.StatusCode,
-					Message:    string(respBody),
-					RetryAfter: retryAfter,
-				}
-			}
-			return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(respBody))
+		message := string(respBody)
+		var problem ProblemDetails
+		if json.Unmarshal(respBody, &problem) == nil && problem.Detail != "" {
+			message = problem.Detail
 		}
 		tflog.Error(ctx, "API Error", map[string]interface{}{
 			"status_code": resp.StatusCode,
-			"error":       errResp.Error,
+			"error":       message,
 		})
-		// Handle rate limit errors with Retry-After header
 		if resp.StatusCode == http.StatusTooManyRequests {
-			retryAfter := resp.Header.Get("Retry-After")
 			return nil, &RateLimitError{
 				StatusCode: resp.StatusCode,
-				Message:    errResp.Error,
-				RetryAfter: retryAfter,
+				Message:    message,
+				RetryAfter: resp.Header.Get("Retry-After"),
 			}
 		}
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, errResp.Error)
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, message)
 	}
 
 	return respBody, nil
@@ -412,7 +324,7 @@ func parseRetryAfter(retryAfter string) int {
 
 // CreateClient creates a new OIDC client
 func (c *Client) CreateClient(ctx context.Context, createReq *OIDCClientCreateRequest) (*OIDCClient, error) {
-	body, err := c.doRequest(ctx, "POST", "/api/oidc/clients", createReq)
+	body, err := c.doRequest(ctx, "POST", "/api/admin/clients", createReq)
 	if err != nil {
 		return nil, err
 	}
@@ -427,7 +339,7 @@ func (c *Client) CreateClient(ctx context.Context, createReq *OIDCClientCreateRe
 
 // GetClient retrieves an OIDC client by ID
 func (c *Client) GetClient(ctx context.Context, clientID string) (*OIDCClient, error) {
-	body, err := c.doRequest(ctx, "GET", "/api/oidc/clients/"+clientID, nil)
+	body, err := c.doRequest(ctx, "GET", "/api/admin/clients/"+clientID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -442,7 +354,7 @@ func (c *Client) GetClient(ctx context.Context, clientID string) (*OIDCClient, e
 
 // UpdateClient updates an existing OIDC client
 func (c *Client) UpdateClient(ctx context.Context, clientID string, updateReq *OIDCClientCreateRequest) (*OIDCClient, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/oidc/clients/"+clientID, updateReq)
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/clients/"+clientID, updateReq)
 	if err != nil {
 		return nil, err
 	}
@@ -457,7 +369,7 @@ func (c *Client) UpdateClient(ctx context.Context, clientID string, updateReq *O
 
 // DeleteClient deletes an OIDC client
 func (c *Client) DeleteClient(ctx context.Context, clientID string) error {
-	_, err := c.doRequest(ctx, "DELETE", "/api/oidc/clients/"+clientID, nil)
+	_, err := c.doRequest(ctx, "DELETE", "/api/admin/clients/"+clientID, nil)
 	return err
 }
 
@@ -512,30 +424,22 @@ func listAllPages[T any](ctx context.Context, c *Client, endpoint string) (*Pagi
 
 // ListClients retrieves all OIDC clients
 func (c *Client) ListClients(ctx context.Context) (*PaginatedResponse[OIDCClient], error) {
-	return listAllPages[OIDCClient](ctx, c, "/api/oidc/clients")
+	return listAllPages[OIDCClient](ctx, c, "/api/admin/clients")
 }
 
 // UpdateClientAllowedUserGroups updates the allowed user groups for an OIDC client
 func (c *Client) UpdateClientAllowedUserGroups(ctx context.Context, clientID string, groupIDs []string) error {
 	req := UpdateAllowedUserGroupsRequest{UserGroupIDs: groupIDs}
-	_, err := c.doRequest(ctx, "PUT", fmt.Sprintf("/api/oidc/clients/%s/allowed-user-groups", clientID), req)
+	_, err := c.doRequest(ctx, "PUT", fmt.Sprintf("/api/admin/clients/%s/allowed-user-groups", clientID), req)
 	return err
 }
 
-// GenerateClientSecret sets the secret for an OIDC client.
+// GenerateClientSecret adds a secret to an OIDC client.
 // The secret is optional and a random secret is generated if it is left empty.
-//
-// The returned ID identifies the created secret so it can be revoked later. It
-// is empty on Pocket ID before 2.14.0, where the singular endpoint replaced the
-// client's only secret and there is nothing to revoke.
+// The returned ID identifies the created secret so it can be revoked later.
 func (c *Client) GenerateClientSecret(ctx context.Context, clientID string, secret string) (ClientSecretResponse, error) {
-	endpoint := fmt.Sprintf("/api/oidc/clients/%s/secret", clientID)
-	if c.usesClientSecretsEndpoint(ctx) {
-		endpoint += "s"
-	}
-
 	req := ClientSecretRequest{Secret: secret}
-	body, err := c.doRequest(ctx, "POST", endpoint, req)
+	body, err := c.doRequest(ctx, "POST", fmt.Sprintf("/api/admin/clients/%s/secrets", clientID), req)
 	if err != nil {
 		return ClientSecretResponse{}, err
 	}
@@ -550,9 +454,9 @@ func (c *Client) GenerateClientSecret(ctx context.Context, clientID string, secr
 
 // DeleteClientSecret revokes a single secret of an OIDC client. A secret that
 // is already gone is not an error: it may have been revoked in the Pocket ID
-// UI. Only available from Pocket ID 2.14.0.
+// UI.
 func (c *Client) DeleteClientSecret(ctx context.Context, clientID, secretID string) error {
-	_, err := c.doRequest(ctx, "DELETE", fmt.Sprintf("/api/oidc/clients/%s/secrets/%s", clientID, secretID), nil)
+	_, err := c.doRequest(ctx, "DELETE", fmt.Sprintf("/api/admin/clients/%s/secrets/%s", clientID, secretID), nil)
 	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
 		return nil
 	}
@@ -562,7 +466,7 @@ func (c *Client) DeleteClientSecret(ctx context.Context, clientID, secretID stri
 // DeleteClientLogo removes the light (or, with light false, the dark) logo of
 // an OIDC client. A logo that is already gone is not an error.
 func (c *Client) DeleteClientLogo(ctx context.Context, clientID string, light bool) error {
-	_, err := c.doRequest(ctx, http.MethodDelete, fmt.Sprintf("/api/oidc/clients/%s/logo?light=%t", clientID, light), nil)
+	_, err := c.doRequest(ctx, http.MethodDelete, fmt.Sprintf("/api/admin/clients/%s/logo?light=%t", clientID, light), nil)
 	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
 		return nil
 	}
@@ -570,9 +474,8 @@ func (c *Client) DeleteClientLogo(ctx context.Context, clientID string, light bo
 }
 
 // ListClientSecrets returns the secrets of an OIDC client without their values.
-// Only available from Pocket ID 2.14.0.
 func (c *Client) ListClientSecrets(ctx context.Context, clientID string) ([]ClientSecret, error) {
-	body, err := c.doRequest(ctx, "GET", fmt.Sprintf("/api/oidc/clients/%s/secrets", clientID), nil)
+	body, err := c.doRequest(ctx, "GET", fmt.Sprintf("/api/admin/clients/%s/secrets", clientID), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -585,17 +488,11 @@ func (c *Client) ListClientSecrets(ctx context.Context, clientID string) ([]Clie
 	return result, nil
 }
 
-// SupportsClientSecretRevocation reports whether the connected instance exposes
-// the per-secret endpoints needed to revoke a superseded secret.
-func (c *Client) SupportsClientSecretRevocation(ctx context.Context) bool {
-	return c.usesClientSecretsEndpoint(ctx)
-}
-
 // User methods
 
 // CreateUser creates a new user
 func (c *Client) CreateUser(ctx context.Context, user *UserCreateRequest) (*User, error) {
-	body, err := c.doRequest(ctx, "POST", "/api/users", user)
+	body, err := c.doRequest(ctx, "POST", "/api/admin/users", user)
 	if err != nil {
 		return nil, err
 	}
@@ -610,7 +507,7 @@ func (c *Client) CreateUser(ctx context.Context, user *UserCreateRequest) (*User
 
 // GetUser retrieves a user by ID
 func (c *Client) GetUser(ctx context.Context, userID string) (*User, error) {
-	body, err := c.doRequest(ctx, "GET", "/api/users/"+userID, nil)
+	body, err := c.doRequest(ctx, "GET", "/api/admin/users/"+userID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -625,7 +522,7 @@ func (c *Client) GetUser(ctx context.Context, userID string) (*User, error) {
 
 // UpdateUser updates an existing user
 func (c *Client) UpdateUser(ctx context.Context, userID string, user *UserCreateRequest) (*User, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/users/"+userID, user)
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/users/"+userID, user)
 	if err != nil {
 		return nil, err
 	}
@@ -640,7 +537,7 @@ func (c *Client) UpdateUser(ctx context.Context, userID string, user *UserCreate
 
 // DeleteUser deletes a user
 func (c *Client) DeleteUser(ctx context.Context, userID string) error {
-	_, err := c.doRequest(ctx, "DELETE", "/api/users/"+userID, nil)
+	_, err := c.doRequest(ctx, "DELETE", "/api/admin/users/"+userID, nil)
 	return err
 }
 
@@ -650,19 +547,19 @@ func (c *Client) UpdateUserProfilePicture(ctx context.Context, userID, filename 
 	if err != nil {
 		return err
 	}
-	_, err = c.doRawRequest(ctx, http.MethodPut, fmt.Sprintf("/api/users/%s/profile-picture", userID), contentType, body)
+	_, err = c.doRawRequest(ctx, http.MethodPut, fmt.Sprintf("/api/admin/users/%s/profile-picture", userID), contentType, body)
 	return err
 }
 
 // DeleteUserProfilePicture restores a user's default profile picture
 func (c *Client) DeleteUserProfilePicture(ctx context.Context, userID string) error {
-	_, err := c.doRequest(ctx, "DELETE", fmt.Sprintf("/api/users/%s/profile-picture", userID), nil)
+	_, err := c.doRequest(ctx, "DELETE", fmt.Sprintf("/api/admin/users/%s/profile-picture", userID), nil)
 	return err
 }
 
 // ListUsers retrieves all users
 func (c *Client) ListUsers(ctx context.Context) (*PaginatedResponse[User], error) {
-	return listAllPages[User](ctx, c, "/api/users")
+	return listAllPages[User](ctx, c, "/api/admin/users")
 }
 
 // UpdateUserGroups updates the groups a user belongs to
@@ -672,7 +569,7 @@ func (c *Client) UpdateUserGroups(ctx context.Context, userID string, groupIDs [
 		groupIDs = []string{}
 	}
 	req := UpdateUserGroupsRequest{UserGroupIDs: groupIDs}
-	_, err := c.doRequest(ctx, "PUT", fmt.Sprintf("/api/users/%s/user-groups", userID), req)
+	_, err := c.doRequest(ctx, "PUT", fmt.Sprintf("/api/admin/users/%s/user-groups", userID), req)
 	return err
 }
 
@@ -682,7 +579,7 @@ func (c *Client) UpdateUserCustomClaims(ctx context.Context, userID string, clai
 	if claims == nil {
 		claims = []CustomClaim{}
 	}
-	body, err := c.doRequest(ctx, "PUT", "/api/custom-claims/user/"+userID, claims)
+	body, err := c.doRequest(ctx, "PUT", "/api/admin/custom-claims/user/"+userID, claims)
 	if err != nil {
 		return nil, err
 	}
@@ -699,7 +596,7 @@ func (c *Client) UpdateUserCustomClaims(ctx context.Context, userID string, clai
 
 // CreateUserGroup creates a new user group
 func (c *Client) CreateUserGroup(ctx context.Context, group *UserGroupCreateRequest) (*UserGroup, error) {
-	body, err := c.doRequest(ctx, "POST", "/api/user-groups", group)
+	body, err := c.doRequest(ctx, "POST", "/api/admin/user-groups", group)
 	if err != nil {
 		return nil, err
 	}
@@ -714,7 +611,7 @@ func (c *Client) CreateUserGroup(ctx context.Context, group *UserGroupCreateRequ
 
 // GetUserGroup retrieves a user group by ID
 func (c *Client) GetUserGroup(ctx context.Context, groupID string) (*UserGroup, error) {
-	body, err := c.doRequest(ctx, "GET", "/api/user-groups/"+groupID, nil)
+	body, err := c.doRequest(ctx, "GET", "/api/admin/user-groups/"+groupID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -729,7 +626,7 @@ func (c *Client) GetUserGroup(ctx context.Context, groupID string) (*UserGroup, 
 
 // UpdateUserGroup updates an existing user group
 func (c *Client) UpdateUserGroup(ctx context.Context, groupID string, group *UserGroupCreateRequest) (*UserGroup, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/user-groups/"+groupID, group)
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/user-groups/"+groupID, group)
 	if err != nil {
 		return nil, err
 	}
@@ -744,13 +641,13 @@ func (c *Client) UpdateUserGroup(ctx context.Context, groupID string, group *Use
 
 // DeleteUserGroup deletes a user group
 func (c *Client) DeleteUserGroup(ctx context.Context, groupID string) error {
-	_, err := c.doRequest(ctx, "DELETE", "/api/user-groups/"+groupID, nil)
+	_, err := c.doRequest(ctx, "DELETE", "/api/admin/user-groups/"+groupID, nil)
 	return err
 }
 
 // ListUserGroups retrieves all user groups
 func (c *Client) ListUserGroups(ctx context.Context) (*PaginatedResponse[UserGroup], error) {
-	return listAllPages[UserGroup](ctx, c, "/api/user-groups")
+	return listAllPages[UserGroup](ctx, c, "/api/admin/user-groups")
 }
 
 // UpdateGroupCustomClaims replaces all custom claims for a user group. The API
@@ -759,7 +656,7 @@ func (c *Client) UpdateGroupCustomClaims(ctx context.Context, groupID string, cl
 	if claims == nil {
 		claims = []CustomClaim{}
 	}
-	body, err := c.doRequest(ctx, "PUT", "/api/custom-claims/user-group/"+groupID, claims)
+	body, err := c.doRequest(ctx, "PUT", "/api/admin/custom-claims/user-group/"+groupID, claims)
 	if err != nil {
 		return nil, err
 	}
@@ -786,65 +683,39 @@ type OneTimeAccessTokenRequest struct {
 
 // Application configuration methods
 
-// appConfigVariablesToConfig converts the key/value variable slice returned by
-// the application configuration endpoints into an ApplicationConfig struct.
-func appConfigVariablesToConfig(vars []AppConfigVariable) *ApplicationConfig {
+// appConfigValues indexes the key/value variables the application configuration endpoints return by key
+func appConfigValues(body []byte) (map[string]string, error) {
+	var vars []AppConfigVariable
+	if err := json.Unmarshal(body, &vars); err != nil {
+		return nil, fmt.Errorf("error unmarshaling response: %w", err)
+	}
+
 	values := make(map[string]string, len(vars))
 	for _, v := range vars {
 		values[v.Key] = v.Value
 	}
-
-	cfg := &ApplicationConfig{}
-	cfgValue := reflect.ValueOf(cfg).Elem()
-	cfgType := cfgValue.Type()
-	for i := 0; i < cfgType.NumField(); i++ {
-		key, _, _ := strings.Cut(cfgType.Field(i).Tag.Get("json"), ",")
-		if key == "" {
-			continue
-		}
-		if value, ok := values[key]; ok {
-			cfgValue.Field(i).SetString(value)
-		}
-	}
-
-	return cfg
+	return values, nil
 }
 
-// GetApplicationConfig retrieves the full application configuration, including
-// private values, from GET /api/application-configuration/all.
-func (c *Client) GetApplicationConfig(ctx context.Context) (*ApplicationConfig, error) {
-	body, err := c.doRequest(ctx, "GET", "/api/application-configuration/all", nil)
+// GetApplicationConfig returns the application configuration by key, with the passwords that are set redacted
+func (c *Client) GetApplicationConfig(ctx context.Context) (map[string]string, error) {
+	body, err := c.doRequest(ctx, http.MethodGet, "/api/admin/application-configuration", nil)
 	if err != nil {
 		return nil, err
 	}
-
-	var vars []AppConfigVariable
-	if err := json.Unmarshal(body, &vars); err != nil {
-		return nil, fmt.Errorf("error unmarshaling response: %w", err)
-	}
-
-	return appConfigVariablesToConfig(vars), nil
+	return appConfigValues(body)
 }
 
-// UpdateApplicationConfig updates the application configuration via
-// PUT /api/application-configuration. The provided config is sent in full; any
-// empty string field is reset to its server-side default by Pocket ID.
-func (c *Client) UpdateApplicationConfig(ctx context.Context, cfg *ApplicationConfig) (*ApplicationConfig, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/application-configuration", cfg)
+// UpdateApplicationConfig updates the application configuration and returns the resulting configuration
+func (c *Client) UpdateApplicationConfig(ctx context.Context, values map[string]string) (map[string]string, error) {
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/application-configuration", values)
 	if err != nil {
 		return nil, err
 	}
-
-	var vars []AppConfigVariable
-	if err := json.Unmarshal(body, &vars); err != nil {
-		return nil, fmt.Errorf("error unmarshaling response: %w", err)
-	}
-
-	return appConfigVariablesToConfig(vars), nil
+	return appConfigValues(body)
 }
 
-// ApplicationImage identifies an application image by its endpoint under
-// /api/application-images.
+// ApplicationImage identifies an application image by its endpoint under /api/admin/application-assets
 type ApplicationImage string
 
 const (
@@ -856,13 +727,21 @@ const (
 	ApplicationImageDefaultProfilePicture ApplicationImage = "default-profile-picture"
 )
 
+// ReadPath returns the endpoint that serves the image, which is public for every image but the default profile picture
+func (image ApplicationImage) ReadPath() string {
+	if image == ApplicationImageDefaultProfilePicture {
+		return "/api/admin/application-assets/" + string(image)
+	}
+	return "/api/application-assets/" + string(image)
+}
+
 // UpdateApplicationImage uploads an application image
 func (c *Client) UpdateApplicationImage(ctx context.Context, image ApplicationImage, filename string, data []byte) error {
 	contentType, body, err := multipartFile("file", filename, data)
 	if err != nil {
 		return err
 	}
-	_, err = c.doRawRequest(ctx, http.MethodPut, "/api/application-images/"+string(image), contentType, body)
+	_, err = c.doRawRequest(ctx, http.MethodPut, "/api/admin/application-assets/"+string(image), contentType, body)
 	return err
 }
 
@@ -870,7 +749,7 @@ func (c *Client) UpdateApplicationImage(ctx context.Context, image ApplicationIm
 // is set. The skipCache value is unique, so no cache in front of Pocket ID can
 // answer for it.
 func (c *Client) ApplicationImageSet(ctx context.Context, image ApplicationImage) (bool, error) {
-	endpoint, err := url.Parse("/api/application-images/" + string(image))
+	endpoint, err := url.Parse(image.ReadPath())
 	if err != nil {
 		return false, err
 	}
@@ -889,7 +768,7 @@ func (c *Client) ApplicationImageSet(ctx context.Context, image ApplicationImage
 // DeleteApplicationImage restores the default of an application image. An
 // image that has no custom version is not an error.
 func (c *Client) DeleteApplicationImage(ctx context.Context, image ApplicationImage) error {
-	_, err := c.doRequest(ctx, http.MethodDelete, "/api/application-images/"+string(image), nil)
+	_, err := c.doRequest(ctx, http.MethodDelete, "/api/admin/application-assets/"+string(image), nil)
 	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
 		return nil
 	}
@@ -903,7 +782,7 @@ func (c *Client) CreateOneTimeAccessToken(ctx context.Context, userID string, re
 		"ttl":     req.TTL,
 	})
 
-	body, err := c.doRequest(ctx, "POST", fmt.Sprintf("/api/users/%s/one-time-access-token", userID), req)
+	body, err := c.doRequest(ctx, "POST", fmt.Sprintf("/api/admin/users/%s/one-time-access-token", userID), req)
 	if err != nil {
 		return nil, err
 	}
@@ -920,7 +799,7 @@ func (c *Client) CreateOneTimeAccessToken(ctx context.Context, userID string, re
 
 // CreateScimServiceProvider creates a new SCIM service provider configuration.
 func (c *Client) CreateScimServiceProvider(ctx context.Context, req *ScimServiceProviderCreateRequest) (*ScimServiceProvider, error) {
-	body, err := c.doRequest(ctx, "POST", "/api/scim/service-provider", req)
+	body, err := c.doRequest(ctx, "POST", "/api/admin/scim/service-provider", req)
 	if err != nil {
 		return nil, err
 	}
@@ -936,7 +815,7 @@ func (c *Client) CreateScimServiceProvider(ctx context.Context, req *ScimService
 // GetClientScimServiceProvider retrieves the SCIM service provider configuration
 // for an OIDC client. The token is returned decrypted.
 func (c *Client) GetClientScimServiceProvider(ctx context.Context, clientID string) (*ScimServiceProvider, error) {
-	body, err := c.doRequest(ctx, "GET", fmt.Sprintf("/api/oidc/clients/%s/scim-service-provider", clientID), nil)
+	body, err := c.doRequest(ctx, "GET", fmt.Sprintf("/api/admin/clients/%s/scim-service-provider", clientID), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -949,9 +828,9 @@ func (c *Client) GetClientScimServiceProvider(ctx context.Context, clientID stri
 	return &result, nil
 }
 
-// UpdateScimServiceProvider updates an existing SCIM service provider configuration.
+// UpdateScimServiceProvider updates an existing SCIM service provider configuration
 func (c *Client) UpdateScimServiceProvider(ctx context.Context, id string, req *ScimServiceProviderCreateRequest) (*ScimServiceProvider, error) {
-	body, err := c.doRequest(ctx, "PUT", "/api/scim/service-provider/"+id, req)
+	body, err := c.doRequest(ctx, http.MethodPatch, "/api/admin/scim/service-provider/"+id, req)
 	if err != nil {
 		return nil, err
 	}
@@ -966,13 +845,13 @@ func (c *Client) UpdateScimServiceProvider(ctx context.Context, id string, req *
 
 // DeleteScimServiceProvider deletes a SCIM service provider configuration by ID.
 func (c *Client) DeleteScimServiceProvider(ctx context.Context, id string) error {
-	_, err := c.doRequest(ctx, "DELETE", "/api/scim/service-provider/"+id, nil)
+	_, err := c.doRequest(ctx, "DELETE", "/api/admin/scim/service-provider/"+id, nil)
 	return err
 }
 
 // SyncLdap triggers an LDAP synchronization. It returns an error if LDAP is not
 // enabled or the sync fails.
 func (c *Client) SyncLdap(ctx context.Context) error {
-	_, err := c.doRequest(ctx, "POST", "/api/application-configuration/sync-ldap", nil)
+	_, err := c.doRequest(ctx, "POST", "/api/admin/application-configuration/sync-ldap", nil)
 	return err
 }

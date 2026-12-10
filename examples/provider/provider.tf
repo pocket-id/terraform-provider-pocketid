@@ -2,7 +2,7 @@ terraform {
   required_providers {
     pocketid = {
       source  = "pocket-id/pocketid"
-      version = "~> 2.6"
+      version = "~> 3.0"
     }
   }
 }

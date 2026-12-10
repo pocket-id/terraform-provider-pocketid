@@ -1,9 +1,8 @@
 package client
 
-// ErrorResponse represents an error response from the Pocket ID API
-type ErrorResponse struct {
-	Error   string `json:"error"`
-	Message string `json:"message,omitempty"`
+// ProblemDetails is the RFC 9457 body Pocket ID describes an error with
+type ProblemDetails struct {
+	Detail string `json:"detail"`
 }
 
 // PaginationInfo represents pagination metadata
@@ -20,49 +19,31 @@ type PaginatedResponse[T any] struct {
 	Pagination PaginationInfo `json:"pagination"`
 }
 
-// VersionResponse represents the response from GET /api/version/current.
-type VersionResponse struct {
-	CurrentVersion string `json:"currentVersion"`
-}
-
 // OIDCClient represents an OIDC client in Pocket ID
 type OIDCClient struct {
-	ID                       string   `json:"id,omitempty"`
-	Name                     string   `json:"name"`
-	HasLogo                  bool     `json:"hasLogo,omitempty"`
-	CallbackURLs             []string `json:"callbackURLs"`
-	LogoutCallbackURLs       []string `json:"logoutCallbackURLs,omitempty"`
-	IsPublic                 bool     `json:"isPublic"`
-	RequiresReauthentication bool     `json:"requiresReauthentication,omitempty"`
-	// Pointer so an absent field (Pocket ID <= v2.8.0, which has no PAR support)
-	// is distinguishable from an explicit false.
-	RequiresPushedAuthorizationRequests *bool                 `json:"requiresPushedAuthorizationRequests,omitempty"`
+	ID                                  string                `json:"id,omitempty"`
+	Name                                string                `json:"name"`
+	HasLogo                             bool                  `json:"hasLogo,omitempty"`
+	CallbackURLs                        []string              `json:"callbackURLs"`
+	LogoutCallbackURLs                  []string              `json:"logoutCallbackURLs,omitempty"`
+	IsPublic                            bool                  `json:"isPublic"`
+	RequiresReauthentication            bool                  `json:"requiresReauthentication,omitempty"`
+	RequiresPushedAuthorizationRequests bool                  `json:"requiresPushedAuthorizationRequests"`
 	LaunchURL                           string                `json:"launchURL,omitempty"`
 	PkceEnabled                         bool                  `json:"pkceEnabled"`
 	IsGroupRestricted                   bool                  `json:"isGroupRestricted"`
 	Credentials                         OIDCClientCredentials `json:"credentials"`
 	AllowedUserGroups                   []UserGroup           `json:"allowedUserGroups,omitempty"`
-	AllowedUserGroupsCount              int64                 `json:"allowedUserGroupsCount,omitempty"`
+	HasDarkLogo                         bool                  `json:"hasDarkLogo,omitempty"`
 
-	// Settings the provider does not expose as attributes. They are read so
-	// that an update can send them back unchanged; the update endpoint
-	// replaces the client in full and resets anything omitted.
-	Description                 string  `json:"description"`
-	SkipConsent                 bool    `json:"skipConsent"`
-	AccessTokenDurationMinutes  int64   `json:"accessTokenDurationMinutes,omitempty"`
-	RefreshTokenDurationMinutes int64   `json:"refreshTokenDurationMinutes,omitempty"`
-	HasDarkLogo                 bool    `json:"hasDarkLogo,omitempty"`
-	LogoURL                     *string `json:"logoUrl,omitempty"`
-	DarkLogoURL                 *string `json:"darkLogoUrl,omitempty"`
-
-	// Secret Pocket ID generates on create when autoCreateOidcClientSecret is
-	// enabled (after v2.16.0). Only present in the create response.
+	// Secret Pocket ID generates on create when autoCreateClientSecret is
+	// enabled. Only present in the create response.
 	CreatedSecret *ClientSecretResponse `json:"createdSecret,omitempty"`
 }
 
 // OIDCClientCredentials represents federated identity credentials for an OIDC client
 type OIDCClientCredentials struct {
-	FederatedIdentities []OIDCClientFederatedIdentity `json:"federatedIdentities,omitempty"`
+	FederatedIdentities []OIDCClientFederatedIdentity `json:"federatedIdentities"`
 }
 
 // OIDCClientFederatedIdentity represents a federated identity configuration
@@ -78,25 +59,17 @@ type OIDCClientCreateRequest struct {
 	Name                                string                `json:"name"`
 	ClientID                            *string               `json:"id,omitempty"`
 	CallbackURLs                        []string              `json:"callbackURLs"`
-	LogoutCallbackURLs                  []string              `json:"logoutCallbackURLs,omitempty"`
+	LogoutCallbackURLs                  []string              `json:"logoutCallbackURLs"`
 	IsPublic                            bool                  `json:"isPublic"`
-	RequiresReauthentication            bool                  `json:"requiresReauthentication,omitempty"`
+	RequiresReauthentication            bool                  `json:"requiresReauthentication"`
 	RequiresPushedAuthorizationRequests bool                  `json:"requiresPushedAuthorizationRequests"`
-	LaunchURL                           *string               `json:"launchURL,omitempty"`
+	LaunchURL                           *string               `json:"launchURL"`
 	PkceEnabled                         bool                  `json:"pkceEnabled"`
 	IsGroupRestricted                   bool                  `json:"isGroupRestricted"`
 	Credentials                         OIDCClientCredentials `json:"credentials"`
 
-	// Carried through from the current server state on update. See the
-	// matching fields on OIDCClient.
-	Description                 string  `json:"description"`
-	SkipConsent                 bool    `json:"skipConsent"`
-	AccessTokenDurationMinutes  int64   `json:"accessTokenDurationMinutes,omitempty"`
-	RefreshTokenDurationMinutes int64   `json:"refreshTokenDurationMinutes,omitempty"`
-	HasLogo                     bool    `json:"hasLogo,omitempty"`
-	HasDarkLogo                 bool    `json:"hasDarkLogo,omitempty"`
-	LogoURL                     *string `json:"logoUrl,omitempty"`
-	DarkLogoURL                 *string `json:"darkLogoUrl,omitempty"`
+	LogoURL     *string `json:"logoUrl,omitempty"`
+	DarkLogoURL *string `json:"darkLogoUrl,omitempty"`
 }
 
 // ClientSecretRequest represents an optional request body for setting a custom
@@ -106,15 +79,13 @@ type ClientSecretRequest struct {
 }
 
 // ClientSecretResponse represents the response when generating a client secret.
-// ID is only returned by the plural /secrets endpoint, added in Pocket ID
-// 2.14.0, and is empty on older instances.
 type ClientSecretResponse struct {
 	ID     string `json:"id"`
 	Secret string `json:"secret"`
 }
 
 // ClientSecret describes an OIDC client secret without its value, as returned
-// by GET /api/oidc/clients/{id}/secrets.
+// by GET /api/admin/clients/{id}/secrets.
 type ClientSecret struct {
 	ID        string `json:"id"`
 	Prefix    string `json:"prefix"`
@@ -149,12 +120,12 @@ type UserCreateRequest struct {
 	ID            string  `json:"id,omitempty"`
 	Username      string  `json:"username"`
 	Email         string  `json:"email"`
-	FirstName     string  `json:"firstName,omitempty"`
-	LastName      string  `json:"lastName,omitempty"`
-	DisplayName   string  `json:"displayName,omitempty"`
+	FirstName     string  `json:"firstName"`
+	LastName      string  `json:"lastName"`
+	DisplayName   string  `json:"displayName"`
 	EmailVerified bool    `json:"emailVerified"`
 	IsAdmin       bool    `json:"isAdmin"`
-	Locale        *string `json:"locale,omitempty"`
+	Locale        *string `json:"locale"`
 	Disabled      bool    `json:"disabled"`
 }
 
@@ -187,78 +158,10 @@ type CustomClaim struct {
 	Value string `json:"value"`
 }
 
-// ApplicationConfig represents the writable application configuration of a
-// Pocket ID instance. Every value is stored as a string by the API. The JSON
-// tags match the keys returned by GET /api/application-configuration/all and
-// the body expected by PUT /api/application-configuration.
-type ApplicationConfig struct {
-	// General
-	AppName                   string `json:"appName"`
-	SessionDuration           string `json:"sessionDuration"`
-	HomePageURL               string `json:"homePageUrl"`
-	EmailsVerified            string `json:"emailsVerified"`
-	DisableAnimations         string `json:"disableAnimations"`
-	AllowOwnAccountEdit       string `json:"allowOwnAccountEdit"`
-	AllowUserSignups          string `json:"allowUserSignups"`
-	SignupDefaultUserGroupIDs string `json:"signupDefaultUserGroupIDs"`
-	SignupDefaultCustomClaims string `json:"signupDefaultCustomClaims"`
-	AccentColor               string `json:"accentColor"`
-	RequireUserEmail          string `json:"requireUserEmail"`
-
-	// Email / SMTP
-	SmtpHost           string `json:"smtpHost"`
-	SmtpPort           string `json:"smtpPort"`
-	SmtpFrom           string `json:"smtpFrom"`
-	SmtpUser           string `json:"smtpUser"`
-	SmtpPassword       string `json:"smtpPassword"`
-	SmtpTls            string `json:"smtpTls"`
-	SmtpSkipCertVerify string `json:"smtpSkipCertVerify"`
-
-	EmailOneTimeAccessAsAdminEnabled           string `json:"emailOneTimeAccessAsAdminEnabled"`
-	EmailOneTimeAccessAsUnauthenticatedEnabled string `json:"emailOneTimeAccessAsUnauthenticatedEnabled"`
-	EmailLoginNotificationEnabled              string `json:"emailLoginNotificationEnabled"`
-	EmailApiKeyExpirationEnabled               string `json:"emailApiKeyExpirationEnabled"`
-	EmailVerificationEnabled                   string `json:"emailVerificationEnabled"`
-	EmailLoginNotificationMode                 string `json:"emailLoginNotificationMode"`
-	EmailVerification                          string `json:"emailVerification"`
-
-	// LDAP
-	LdapEnabled                        string `json:"ldapEnabled"`
-	LdapUrl                            string `json:"ldapUrl"`
-	LdapBindDn                         string `json:"ldapBindDn"`
-	LdapBindPassword                   string `json:"ldapBindPassword"`
-	LdapBase                           string `json:"ldapBase"`
-	LdapUserSearchFilter               string `json:"ldapUserSearchFilter"`
-	LdapUserGroupSearchFilter          string `json:"ldapUserGroupSearchFilter"`
-	LdapSkipCertVerify                 string `json:"ldapSkipCertVerify"`
-	LdapAttributeUserUniqueIdentifier  string `json:"ldapAttributeUserUniqueIdentifier"`
-	LdapAttributeUserUsername          string `json:"ldapAttributeUserUsername"`
-	LdapAttributeUserEmail             string `json:"ldapAttributeUserEmail"`
-	LdapAttributeUserFirstName         string `json:"ldapAttributeUserFirstName"`
-	LdapAttributeUserLastName          string `json:"ldapAttributeUserLastName"`
-	LdapAttributeUserDisplayName       string `json:"ldapAttributeUserDisplayName"`
-	LdapAttributeUserProfilePicture    string `json:"ldapAttributeUserProfilePicture"`
-	LdapAttributeGroupMember           string `json:"ldapAttributeGroupMember"`
-	LdapAttributeGroupUniqueIdentifier string `json:"ldapAttributeGroupUniqueIdentifier"`
-	LdapAttributeGroupName             string `json:"ldapAttributeGroupName"`
-	LdapAdminGroupName                 string `json:"ldapAdminGroupName"`
-	LdapSoftDeleteUsers                string `json:"ldapSoftDeleteUsers"`
-
-	// Passkeys / WebAuthn. Not exposed as resource attributes, but the update
-	// endpoint requires them, so they must round-trip.
-	WebauthnUserVerification        string `json:"webauthnUserVerification"`
-	WebauthnAllowSyncedPasskeys     string `json:"webauthnAllowSyncedPasskeys"`
-	WebauthnAuthenticatorAttachment string `json:"webauthnAuthenticatorAttachment"`
-
-	CIMDURLAllowlist           string `json:"cimdUrlAllowlist"`
-	AutoCreateOIDCClientSecret string `json:"autoCreateOidcClientSecret"`
-}
-
 // AppConfigVariable represents a single key/value entry as returned by the
 // application configuration endpoints.
 type AppConfigVariable struct {
 	Key   string `json:"key"`
-	Type  string `json:"type"`
 	Value string `json:"value"`
 }
 
@@ -274,29 +177,24 @@ type APIKey struct {
 	ExpirationEmailSent bool   `json:"expirationEmailSent"`
 }
 
-// ScimServiceProvider represents a SCIM service provider configuration attached
-// to an OIDC client in Pocket ID. The token is stored encrypted server-side but
-// is returned (decrypted) on read.
+// ScimServiceProvider represents a SCIM service provider configuration attached to an OIDC client in Pocket ID
+// Pocket ID never returns the token, only whether one is stored
 type ScimServiceProvider struct {
-	ID           string              `json:"id,omitempty"`
-	Endpoint     string              `json:"endpoint"`
-	Token        string              `json:"token,omitempty"`
-	LastSyncedAt *string             `json:"lastSyncedAt,omitempty"`
-	OidcClient   *OIDCClientMetadata `json:"oidcClient,omitempty"`
-	CreatedAt    string              `json:"createdAt,omitempty"`
+	ID             string  `json:"id"`
+	Endpoint       string  `json:"endpoint"`
+	HasToken       bool    `json:"hasToken"`
+	SkipCertVerify bool    `json:"skipCertVerify"`
+	Disabled       bool    `json:"disabled"`
+	LastSyncedAt   *string `json:"lastSyncedAt"`
+	CreatedAt      string  `json:"createdAt"`
 }
 
-// OIDCClientMetadata represents the OIDC client metadata embedded in a SCIM
-// service provider response.
-type OIDCClientMetadata struct {
-	ID   string `json:"id,omitempty"`
-	Name string `json:"name,omitempty"`
-}
-
-// ScimServiceProviderCreateRequest represents a request to create or update a
-// SCIM service provider configuration for an OIDC client.
+// ScimServiceProviderCreateRequest represents a request to create or update a SCIM service provider configuration for an OIDC client
+// An empty token removes the stored one
 type ScimServiceProviderCreateRequest struct {
-	Endpoint     string `json:"endpoint"`
-	Token        string `json:"token,omitempty"`
-	OidcClientID string `json:"oidcClientId"`
+	Endpoint       string `json:"endpoint"`
+	Token          string `json:"token"`
+	ClientID       string `json:"clientId"`
+	SkipCertVerify bool   `json:"skipCertVerify"`
+	Disabled       bool   `json:"disabled"`
 }

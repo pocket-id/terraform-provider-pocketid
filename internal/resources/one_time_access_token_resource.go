@@ -20,20 +20,20 @@ import (
 const maxOneTimeAccessTokenTTL = 31 * 24 * time.Hour
 
 // Ensure provider defined types fully satisfy framework interfaces
-var _ resource.Resource = &OneTimeAccessTokenResource{}
-var _ resource.ResourceWithImportState = &OneTimeAccessTokenResource{}
+var _ resource.Resource = &oneTimeAccessTokenResource{}
+var _ resource.ResourceWithImportState = &oneTimeAccessTokenResource{}
 
 func NewOneTimeAccessTokenResource() resource.Resource {
-	return &OneTimeAccessTokenResource{}
+	return &oneTimeAccessTokenResource{}
 }
 
-// OneTimeAccessTokenResource defines the resource implementation
-type OneTimeAccessTokenResource struct {
+// oneTimeAccessTokenResource defines the resource implementation
+type oneTimeAccessTokenResource struct {
 	client *client.Client
 }
 
-// OneTimeAccessTokenResourceModel describes the resource data model
-type OneTimeAccessTokenResourceModel struct {
+// oneTimeAccessTokenResourceModel describes the resource data model
+type oneTimeAccessTokenResourceModel struct {
 	ID        types.String `tfsdk:"id"`
 	UserID    types.String `tfsdk:"user_id"`
 	TTL       types.String `tfsdk:"ttl"`
@@ -42,11 +42,11 @@ type OneTimeAccessTokenResourceModel struct {
 	CreatedAt types.String `tfsdk:"created_at"`
 }
 
-func (r *OneTimeAccessTokenResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+func (r *oneTimeAccessTokenResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_one_time_access_token"
 }
 
-func (r *OneTimeAccessTokenResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *oneTimeAccessTokenResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a one-time access token for a user in Pocket ID. These tokens let a user authenticate when they don't have access to their passkey. " +
 			"The token value is returned only once on creation and cannot be read back (pocket-id exposes no read endpoint), so it is stored in Terraform state as a sensitive value.",
@@ -90,7 +90,7 @@ func (r *OneTimeAccessTokenResource) Schema(ctx context.Context, req resource.Sc
 	}
 }
 
-func (r *OneTimeAccessTokenResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+func (r *oneTimeAccessTokenResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
 	}
@@ -107,8 +107,8 @@ func (r *OneTimeAccessTokenResource) Configure(ctx context.Context, req resource
 	r.client = client
 }
 
-func (r *OneTimeAccessTokenResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var data OneTimeAccessTokenResourceModel
+func (r *oneTimeAccessTokenResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var data oneTimeAccessTokenResourceModel
 
 	// Read Terraform plan data into the model
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
@@ -165,8 +165,8 @@ func (r *OneTimeAccessTokenResource) Create(ctx context.Context, req resource.Cr
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func (r *OneTimeAccessTokenResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var data OneTimeAccessTokenResourceModel
+func (r *oneTimeAccessTokenResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var data oneTimeAccessTokenResourceModel
 
 	// Read Terraform prior state data into the model
 	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
@@ -183,7 +183,7 @@ func (r *OneTimeAccessTokenResource) Read(ctx context.Context, req resource.Read
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func (r *OneTimeAccessTokenResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+func (r *oneTimeAccessTokenResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	// All configurable attributes force replacement, so Update is never expected to run.
 	resp.Diagnostics.AddError(
 		"Update not supported",
@@ -191,13 +191,13 @@ func (r *OneTimeAccessTokenResource) Update(ctx context.Context, req resource.Up
 	)
 }
 
-func (r *OneTimeAccessTokenResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+func (r *oneTimeAccessTokenResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	// pocket-id exposes no endpoint to revoke a one-time access token; it remains
 	// valid until used or expired. Removing it from Terraform state is all we can do.
 	tflog.Trace(ctx, "one-time access token cannot be revoked via API, removing from state only")
 }
 
-func (r *OneTimeAccessTokenResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+func (r *oneTimeAccessTokenResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import by user ID. The token value cannot be recovered from the API.
 	resource.ImportStatePassthroughID(ctx, path.Root("user_id"), req, resp)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)

@@ -39,8 +39,7 @@ type applicationConfigResource struct {
 	client *client.Client
 }
 
-// applicationConfigModel maps the application configuration schema data. It is
-// shared in shape with the data source model.
+// applicationConfigModel maps the application configuration schema data
 type applicationConfigModel struct {
 	ID types.String `tfsdk:"id"`
 
@@ -49,15 +48,14 @@ type applicationConfigModel struct {
 	SessionDuration           types.String `tfsdk:"session_duration"`
 	HomePageURL               types.String `tfsdk:"home_page_url"`
 	EmailsVerified            types.String `tfsdk:"emails_verified"`
-	DisableAnimations         types.String `tfsdk:"disable_animations"`
 	AllowOwnAccountEdit       types.String `tfsdk:"allow_own_account_edit"`
 	AllowUserSignups          types.String `tfsdk:"allow_user_signups"`
 	SignupDefaultUserGroupIDs types.String `tfsdk:"signup_default_user_group_ids"`
 	SignupDefaultCustomClaims types.String `tfsdk:"signup_default_custom_claims"`
-	AccentColor               types.String `tfsdk:"accent_color"`
 	RequireUserEmail          types.String `tfsdk:"require_user_email"`
 
 	// Email / SMTP
+	SmtpEnabled        types.String `tfsdk:"smtp_enabled"`
 	SmtpHost           types.String `tfsdk:"smtp_host"`
 	SmtpPort           types.String `tfsdk:"smtp_port"`
 	SmtpFrom           types.String `tfsdk:"smtp_from"`
@@ -65,14 +63,7 @@ type applicationConfigModel struct {
 	SmtpPassword       types.String `tfsdk:"smtp_password"`
 	SmtpTls            types.String `tfsdk:"smtp_tls"`
 	SmtpSkipCertVerify types.String `tfsdk:"smtp_skip_cert_verify"`
-
-	EmailOneTimeAccessAsAdminEnabled           types.String `tfsdk:"email_one_time_access_as_admin_enabled"`
-	EmailOneTimeAccessAsUnauthenticatedEnabled types.String `tfsdk:"email_one_time_access_as_unauthenticated_enabled"`
-	EmailLoginNotificationEnabled              types.String `tfsdk:"email_login_notification_enabled"`
-	EmailApiKeyExpirationEnabled               types.String `tfsdk:"email_api_key_expiration_enabled"`
-	EmailVerificationEnabled                   types.String `tfsdk:"email_verification_enabled"`
-	EmailLoginNotificationMode                 types.String `tfsdk:"email_login_notification_mode"`
-	EmailVerification                          types.String `tfsdk:"email_verification"`
+	EmailVerification  types.String `tfsdk:"email_verification"`
 
 	// LDAP
 	LdapEnabled                        types.String `tfsdk:"ldap_enabled"`
@@ -90,11 +81,13 @@ type applicationConfigModel struct {
 	LdapAttributeUserLastName          types.String `tfsdk:"ldap_attribute_user_last_name"`
 	LdapAttributeUserDisplayName       types.String `tfsdk:"ldap_attribute_user_display_name"`
 	LdapAttributeUserProfilePicture    types.String `tfsdk:"ldap_attribute_user_profile_picture"`
+	LdapAttributeUserLanguage          types.String `tfsdk:"ldap_attribute_user_language"`
 	LdapAttributeGroupMember           types.String `tfsdk:"ldap_attribute_group_member"`
 	LdapAttributeGroupUniqueIdentifier types.String `tfsdk:"ldap_attribute_group_unique_identifier"`
 	LdapAttributeGroupName             types.String `tfsdk:"ldap_attribute_group_name"`
 	LdapAdminGroupName                 types.String `tfsdk:"ldap_admin_group_name"`
 	LdapSoftDeleteUsers                types.String `tfsdk:"ldap_soft_delete_users"`
+	LdapAllowProfilePictureOverride    types.String `tfsdk:"ldap_allow_profile_picture_override"`
 
 	// Images
 	Logo                  types.Object `tfsdk:"logo"`
@@ -105,132 +98,78 @@ type applicationConfigModel struct {
 	DefaultProfilePicture types.Object `tfsdk:"default_profile_picture"`
 }
 
-// applicationConfigToModel maps a client.ApplicationConfig onto the framework
-// model, preserving the singleton ID.
-func applicationConfigToModel(cfg *client.ApplicationConfig, m *applicationConfigModel) {
-	m.ID = types.StringValue(applicationConfigID)
+// fields maps each Pocket ID configuration key to the attribute that holds it
+func (m *applicationConfigModel) fields() map[string]*types.String {
+	return map[string]*types.String{
+		"appName":                   &m.AppName,
+		"sessionDuration":           &m.SessionDuration,
+		"homePageUrl":               &m.HomePageURL,
+		"emailsVerified":            &m.EmailsVerified,
+		"allowOwnAccountEdit":       &m.AllowOwnAccountEdit,
+		"allowUserSignups":          &m.AllowUserSignups,
+		"signupDefaultUserGroupIDs": &m.SignupDefaultUserGroupIDs,
+		"signupDefaultCustomClaims": &m.SignupDefaultCustomClaims,
+		"requireUserEmail":          &m.RequireUserEmail,
 
-	m.AppName = types.StringValue(cfg.AppName)
-	m.SessionDuration = types.StringValue(cfg.SessionDuration)
-	m.HomePageURL = types.StringValue(cfg.HomePageURL)
-	m.EmailsVerified = types.StringValue(cfg.EmailsVerified)
-	m.DisableAnimations = types.StringValue(cfg.DisableAnimations)
-	m.AllowOwnAccountEdit = types.StringValue(cfg.AllowOwnAccountEdit)
-	m.AllowUserSignups = types.StringValue(cfg.AllowUserSignups)
-	m.SignupDefaultUserGroupIDs = types.StringValue(cfg.SignupDefaultUserGroupIDs)
-	m.SignupDefaultCustomClaims = types.StringValue(cfg.SignupDefaultCustomClaims)
-	m.AccentColor = types.StringValue(cfg.AccentColor)
-	m.RequireUserEmail = types.StringValue(cfg.RequireUserEmail)
+		"smtpEnabled":        &m.SmtpEnabled,
+		"smtpHost":           &m.SmtpHost,
+		"smtpPort":           &m.SmtpPort,
+		"smtpFrom":           &m.SmtpFrom,
+		"smtpUser":           &m.SmtpUser,
+		"smtpPassword":       &m.SmtpPassword,
+		"smtpTls":            &m.SmtpTls,
+		"smtpSkipCertVerify": &m.SmtpSkipCertVerify,
+		"emailVerification":  &m.EmailVerification,
 
-	m.SmtpHost = types.StringValue(cfg.SmtpHost)
-	m.SmtpPort = types.StringValue(cfg.SmtpPort)
-	m.SmtpFrom = types.StringValue(cfg.SmtpFrom)
-	m.SmtpUser = types.StringValue(cfg.SmtpUser)
-	m.SmtpPassword = types.StringValue(cfg.SmtpPassword)
-	m.SmtpTls = types.StringValue(cfg.SmtpTls)
-	m.SmtpSkipCertVerify = types.StringValue(cfg.SmtpSkipCertVerify)
-
-	m.EmailOneTimeAccessAsAdminEnabled = types.StringValue(cfg.EmailOneTimeAccessAsAdminEnabled)
-	m.EmailOneTimeAccessAsUnauthenticatedEnabled = types.StringValue(cfg.EmailOneTimeAccessAsUnauthenticatedEnabled)
-	m.EmailLoginNotificationEnabled = types.StringValue(cfg.EmailLoginNotificationEnabled)
-	m.EmailApiKeyExpirationEnabled = types.StringValue(cfg.EmailApiKeyExpirationEnabled)
-	m.EmailVerificationEnabled = types.StringValue(cfg.EmailVerificationEnabled)
-	m.EmailLoginNotificationMode = types.StringValue(cfg.EmailLoginNotificationMode)
-	m.EmailVerification = types.StringValue(cfg.EmailVerification)
-
-	m.LdapEnabled = types.StringValue(cfg.LdapEnabled)
-	m.LdapUrl = types.StringValue(cfg.LdapUrl)
-	m.LdapBindDn = types.StringValue(cfg.LdapBindDn)
-	m.LdapBindPassword = types.StringValue(cfg.LdapBindPassword)
-	m.LdapBase = types.StringValue(cfg.LdapBase)
-	m.LdapUserSearchFilter = types.StringValue(cfg.LdapUserSearchFilter)
-	m.LdapUserGroupSearchFilter = types.StringValue(cfg.LdapUserGroupSearchFilter)
-	m.LdapSkipCertVerify = types.StringValue(cfg.LdapSkipCertVerify)
-	m.LdapAttributeUserUniqueIdentifier = types.StringValue(cfg.LdapAttributeUserUniqueIdentifier)
-	m.LdapAttributeUserUsername = types.StringValue(cfg.LdapAttributeUserUsername)
-	m.LdapAttributeUserEmail = types.StringValue(cfg.LdapAttributeUserEmail)
-	m.LdapAttributeUserFirstName = types.StringValue(cfg.LdapAttributeUserFirstName)
-	m.LdapAttributeUserLastName = types.StringValue(cfg.LdapAttributeUserLastName)
-	m.LdapAttributeUserDisplayName = types.StringValue(cfg.LdapAttributeUserDisplayName)
-	m.LdapAttributeUserProfilePicture = types.StringValue(cfg.LdapAttributeUserProfilePicture)
-	m.LdapAttributeGroupMember = types.StringValue(cfg.LdapAttributeGroupMember)
-	m.LdapAttributeGroupUniqueIdentifier = types.StringValue(cfg.LdapAttributeGroupUniqueIdentifier)
-	m.LdapAttributeGroupName = types.StringValue(cfg.LdapAttributeGroupName)
-	m.LdapAdminGroupName = types.StringValue(cfg.LdapAdminGroupName)
-	m.LdapSoftDeleteUsers = types.StringValue(cfg.LdapSoftDeleteUsers)
-}
-
-// mergedString returns the planned value if it is set (known and non-null),
-// otherwise it falls back to the current server-side value. This lets unset
-// attributes inherit the existing configuration so that required server-side
-// fields are never sent as empty values.
-func mergedString(planned types.String, current string) string {
-	if planned.IsNull() || planned.IsUnknown() {
-		return current
+		"ldapEnabled":                        &m.LdapEnabled,
+		"ldapUrl":                            &m.LdapUrl,
+		"ldapBindDn":                         &m.LdapBindDn,
+		"ldapBindPassword":                   &m.LdapBindPassword,
+		"ldapBase":                           &m.LdapBase,
+		"ldapUserSearchFilter":               &m.LdapUserSearchFilter,
+		"ldapUserGroupSearchFilter":          &m.LdapUserGroupSearchFilter,
+		"ldapSkipCertVerify":                 &m.LdapSkipCertVerify,
+		"ldapAttributeUserUniqueIdentifier":  &m.LdapAttributeUserUniqueIdentifier,
+		"ldapAttributeUserUsername":          &m.LdapAttributeUserUsername,
+		"ldapAttributeUserEmail":             &m.LdapAttributeUserEmail,
+		"ldapAttributeUserFirstName":         &m.LdapAttributeUserFirstName,
+		"ldapAttributeUserLastName":          &m.LdapAttributeUserLastName,
+		"ldapAttributeUserDisplayName":       &m.LdapAttributeUserDisplayName,
+		"ldapAttributeUserProfilePicture":    &m.LdapAttributeUserProfilePicture,
+		"ldapAttributeUserLanguage":          &m.LdapAttributeUserLanguage,
+		"ldapAttributeGroupMember":           &m.LdapAttributeGroupMember,
+		"ldapAttributeGroupUniqueIdentifier": &m.LdapAttributeGroupUniqueIdentifier,
+		"ldapAttributeGroupName":             &m.LdapAttributeGroupName,
+		"ldapAdminGroupName":                 &m.LdapAdminGroupName,
+		"ldapSoftDeleteUsers":                &m.LdapSoftDeleteUsers,
+		"ldapAllowProfilePictureOverride":    &m.LdapAllowProfilePictureOverride,
 	}
-	return planned.ValueString()
 }
 
-// modelToApplicationConfig builds the client payload from the plan, merging in
-// the current server values for any attribute that is not explicitly set.
-//
-// The payload starts as a copy of the current server configuration because the
-// update endpoint replaces the configuration in full: any field left at its
-// zero value is reset server-side. Copying first keeps settings the provider
-// does not expose, such as the WebAuthn options and the CIMD URL allowlist,
-// from being wiped on every apply.
-func modelToApplicationConfig(plan *applicationConfigModel, current *client.ApplicationConfig) *client.ApplicationConfig {
-	cfg := *current
-	cfg.AppName = mergedString(plan.AppName, current.AppName)
-	cfg.SessionDuration = mergedString(plan.SessionDuration, current.SessionDuration)
-	cfg.HomePageURL = mergedString(plan.HomePageURL, current.HomePageURL)
-	cfg.EmailsVerified = mergedString(plan.EmailsVerified, current.EmailsVerified)
-	cfg.DisableAnimations = mergedString(plan.DisableAnimations, current.DisableAnimations)
-	cfg.AllowOwnAccountEdit = mergedString(plan.AllowOwnAccountEdit, current.AllowOwnAccountEdit)
-	cfg.AllowUserSignups = mergedString(plan.AllowUserSignups, current.AllowUserSignups)
-	cfg.SignupDefaultUserGroupIDs = mergedString(plan.SignupDefaultUserGroupIDs, current.SignupDefaultUserGroupIDs)
-	cfg.SignupDefaultCustomClaims = mergedString(plan.SignupDefaultCustomClaims, current.SignupDefaultCustomClaims)
-	cfg.AccentColor = mergedString(plan.AccentColor, current.AccentColor)
-	cfg.RequireUserEmail = mergedString(plan.RequireUserEmail, current.RequireUserEmail)
+// redactedPassword is what Pocket ID returns instead of a password that is set
+const redactedPassword = "XXXXXXXXXX"
 
-	cfg.SmtpHost = mergedString(plan.SmtpHost, current.SmtpHost)
-	cfg.SmtpPort = mergedString(plan.SmtpPort, current.SmtpPort)
-	cfg.SmtpFrom = mergedString(plan.SmtpFrom, current.SmtpFrom)
-	cfg.SmtpUser = mergedString(plan.SmtpUser, current.SmtpUser)
-	cfg.SmtpPassword = mergedString(plan.SmtpPassword, current.SmtpPassword)
-	cfg.SmtpTls = mergedString(plan.SmtpTls, current.SmtpTls)
-	cfg.SmtpSkipCertVerify = mergedString(plan.SmtpSkipCertVerify, current.SmtpSkipCertVerify)
+// applicationConfigToModel stores the configuration Pocket ID returned in the model
+// A redacted password keeps the value the model already holds, so a configured password doesn't show a diff on every plan
+func applicationConfigToModel(values map[string]string, m *applicationConfigModel) {
+	m.ID = types.StringValue(applicationConfigID)
+	for key, field := range m.fields() {
+		if values[key] == redactedPassword && !field.IsNull() && !field.IsUnknown() {
+			continue
+		}
+		*field = types.StringValue(values[key])
+	}
+}
 
-	cfg.EmailOneTimeAccessAsAdminEnabled = mergedString(plan.EmailOneTimeAccessAsAdminEnabled, current.EmailOneTimeAccessAsAdminEnabled)
-	cfg.EmailOneTimeAccessAsUnauthenticatedEnabled = mergedString(plan.EmailOneTimeAccessAsUnauthenticatedEnabled, current.EmailOneTimeAccessAsUnauthenticatedEnabled)
-	cfg.EmailLoginNotificationEnabled = mergedString(plan.EmailLoginNotificationEnabled, current.EmailLoginNotificationEnabled)
-	cfg.EmailApiKeyExpirationEnabled = mergedString(plan.EmailApiKeyExpirationEnabled, current.EmailApiKeyExpirationEnabled)
-	cfg.EmailVerificationEnabled = mergedString(plan.EmailVerificationEnabled, current.EmailVerificationEnabled)
-	cfg.EmailLoginNotificationMode = mergedString(plan.EmailLoginNotificationMode, current.EmailLoginNotificationMode)
-	cfg.EmailVerification = mergedString(plan.EmailVerification, current.EmailVerification)
-
-	cfg.LdapEnabled = mergedString(plan.LdapEnabled, current.LdapEnabled)
-	cfg.LdapUrl = mergedString(plan.LdapUrl, current.LdapUrl)
-	cfg.LdapBindDn = mergedString(plan.LdapBindDn, current.LdapBindDn)
-	cfg.LdapBindPassword = mergedString(plan.LdapBindPassword, current.LdapBindPassword)
-	cfg.LdapBase = mergedString(plan.LdapBase, current.LdapBase)
-	cfg.LdapUserSearchFilter = mergedString(plan.LdapUserSearchFilter, current.LdapUserSearchFilter)
-	cfg.LdapUserGroupSearchFilter = mergedString(plan.LdapUserGroupSearchFilter, current.LdapUserGroupSearchFilter)
-	cfg.LdapSkipCertVerify = mergedString(plan.LdapSkipCertVerify, current.LdapSkipCertVerify)
-	cfg.LdapAttributeUserUniqueIdentifier = mergedString(plan.LdapAttributeUserUniqueIdentifier, current.LdapAttributeUserUniqueIdentifier)
-	cfg.LdapAttributeUserUsername = mergedString(plan.LdapAttributeUserUsername, current.LdapAttributeUserUsername)
-	cfg.LdapAttributeUserEmail = mergedString(plan.LdapAttributeUserEmail, current.LdapAttributeUserEmail)
-	cfg.LdapAttributeUserFirstName = mergedString(plan.LdapAttributeUserFirstName, current.LdapAttributeUserFirstName)
-	cfg.LdapAttributeUserLastName = mergedString(plan.LdapAttributeUserLastName, current.LdapAttributeUserLastName)
-	cfg.LdapAttributeUserDisplayName = mergedString(plan.LdapAttributeUserDisplayName, current.LdapAttributeUserDisplayName)
-	cfg.LdapAttributeUserProfilePicture = mergedString(plan.LdapAttributeUserProfilePicture, current.LdapAttributeUserProfilePicture)
-	cfg.LdapAttributeGroupMember = mergedString(plan.LdapAttributeGroupMember, current.LdapAttributeGroupMember)
-	cfg.LdapAttributeGroupUniqueIdentifier = mergedString(plan.LdapAttributeGroupUniqueIdentifier, current.LdapAttributeGroupUniqueIdentifier)
-	cfg.LdapAttributeGroupName = mergedString(plan.LdapAttributeGroupName, current.LdapAttributeGroupName)
-	cfg.LdapAdminGroupName = mergedString(plan.LdapAdminGroupName, current.LdapAdminGroupName)
-	cfg.LdapSoftDeleteUsers = mergedString(plan.LdapSoftDeleteUsers, current.LdapSoftDeleteUsers)
-
-	return &cfg
+// applicationConfigPatch returns the configured values, so the settings left out of the configuration keep their current value
+func applicationConfigPatch(plan *applicationConfigModel) map[string]string {
+	patch := map[string]string{}
+	for key, field := range plan.fields() {
+		if !field.IsNull() && !field.IsUnknown() {
+			patch[key] = field.ValueString()
+		}
+	}
+	return patch
 }
 
 func optionalComputedString(description string, sensitive bool) schema.StringAttribute {
@@ -240,41 +179,6 @@ func optionalComputedString(description string, sensitive bool) schema.StringAtt
 		Computed:    true,
 		Sensitive:   sensitive,
 	}
-}
-
-func deprecatedOptionalComputedString(description, replacement string) schema.StringAttribute {
-	attr := optionalComputedString(description, false)
-	attr.DeprecationMessage = fmt.Sprintf("Removed in Pocket ID 2.19.0. Use %s instead.", replacement)
-	return attr
-}
-
-// checkEmailSettingAttributes rejects email settings the connected Pocket ID
-// does not have. Pocket ID 2.19.0 replaced the email_login_notification_enabled
-// and email_verification_enabled toggles with modes, so the server reports
-// only one of each pair.
-func checkEmailSettingAttributes(plan *applicationConfigModel, current *client.ApplicationConfig, diags *diag.Diagnostics) {
-	newAPI := current.EmailLoginNotificationMode != ""
-	pairs := []struct {
-		legacy, modern           string
-		legacyValue, modernValue types.String
-	}{
-		{"email_login_notification_enabled", "email_login_notification_mode", plan.EmailLoginNotificationEnabled, plan.EmailLoginNotificationMode},
-		{"email_verification_enabled", "email_verification", plan.EmailVerificationEnabled, plan.EmailVerification},
-	}
-	for _, p := range pairs {
-		if newAPI && isSetString(p.legacyValue) {
-			diags.AddAttributeError(path.Root(p.legacy), "Unsupported attribute for this Pocket ID version",
-				fmt.Sprintf("Pocket ID 2.19.0 removed %s. Use %s instead.", p.legacy, p.modern))
-		}
-		if !newAPI && isSetString(p.modernValue) {
-			diags.AddAttributeError(path.Root(p.modern), "Unsupported attribute for this Pocket ID version",
-				fmt.Sprintf("%s requires Pocket ID >= 2.19.0. Use %s on older versions.", p.modern, p.legacy))
-		}
-	}
-}
-
-func isSetString(v types.String) bool {
-	return !v.IsNull() && !v.IsUnknown() && v.ValueString() != ""
 }
 
 func applicationImageAttribute(description string) schema.SingleNestedAttribute {
@@ -318,14 +222,13 @@ func (r *applicationConfigResource) Schema(_ context.Context, _ resource.SchemaR
 			"session_duration":              optionalComputedString("Session duration in minutes.", false),
 			"home_page_url":                 optionalComputedString("URL of the application home page.", false),
 			"emails_verified":               optionalComputedString("Whether user emails are considered verified (\"true\" or \"false\").", false),
-			"disable_animations":            optionalComputedString("Whether to disable UI animations (\"true\" or \"false\").", false),
 			"allow_own_account_edit":        optionalComputedString("Whether users can edit their own account (\"true\" or \"false\").", false),
 			"allow_user_signups":            optionalComputedString("User signup mode: \"disabled\", \"withToken\", or \"open\".", false),
 			"signup_default_user_group_ids": optionalComputedString("JSON array of user group IDs assigned to users created via signup.", false),
 			"signup_default_custom_claims":  optionalComputedString("JSON object of custom claims assigned to users created via signup.", false),
-			"accent_color":                  optionalComputedString("Accent color used in the UI.", false),
 			"require_user_email":            optionalComputedString("Whether a user email is required (\"true\" or \"false\").", false),
 
+			"smtp_enabled":          optionalComputedString("Whether Pocket ID sends emails (\"true\" or \"false\"). Needs the SMTP host and sender to be set.", false),
 			"smtp_host":             optionalComputedString("SMTP server host.", false),
 			"smtp_port":             optionalComputedString("SMTP server port.", false),
 			"smtp_from":             optionalComputedString("Email address used as the sender.", false),
@@ -334,13 +237,7 @@ func (r *applicationConfigResource) Schema(_ context.Context, _ resource.SchemaR
 			"smtp_tls":              optionalComputedString("SMTP TLS mode: \"none\", \"starttls\", or \"tls\".", false),
 			"smtp_skip_cert_verify": optionalComputedString("Whether to skip SMTP certificate verification (\"true\" or \"false\").", false),
 
-			"email_one_time_access_as_admin_enabled":           optionalComputedString("Whether admins can use one-time access email links (\"true\" or \"false\").", false),
-			"email_one_time_access_as_unauthenticated_enabled": optionalComputedString("Whether unauthenticated users can request one-time access email links (\"true\" or \"false\").", false),
-			"email_login_notification_enabled":                 deprecatedOptionalComputedString("Whether login notification emails are enabled (\"true\" or \"false\"). Pocket ID < 2.19.0 only.", "email_login_notification_mode"),
-			"email_api_key_expiration_enabled":                 optionalComputedString("Whether API key expiration emails are enabled (\"true\" or \"false\").", false),
-			"email_verification_enabled":                       deprecatedOptionalComputedString("Whether email verification is enabled (\"true\" or \"false\"). Pocket ID < 2.19.0 only.", "email_verification"),
-			"email_login_notification_mode":                    optionalComputedString("When to send login notification emails: \"disabled\", \"always\", \"ipAndUserAgent\", or \"browserRecognition\". Requires Pocket ID >= 2.19.0.", false),
-			"email_verification":                               optionalComputedString("Email verification mode: \"disabled\", \"optional\", or \"required\". \"required\" needs require_user_email = \"true\", emails_verified = \"false\", and SMTP host and sender set. Requires Pocket ID >= 2.19.0.", false),
+			"email_verification": optionalComputedString("Email verification mode: \"disabled\", \"optional\", or \"required\". \"required\" needs require_user_email = \"true\", emails_verified = \"false\", and smtp_enabled = \"true\".", false),
 
 			"ldap_enabled":                           optionalComputedString("Whether LDAP integration is enabled (\"true\" or \"false\").", false),
 			"ldap_url":                               optionalComputedString("LDAP server URL.", false),
@@ -357,11 +254,13 @@ func (r *applicationConfigResource) Schema(_ context.Context, _ resource.SchemaR
 			"ldap_attribute_user_last_name":          optionalComputedString("LDAP attribute for the user last name.", false),
 			"ldap_attribute_user_display_name":       optionalComputedString("LDAP attribute for the user display name.", false),
 			"ldap_attribute_user_profile_picture":    optionalComputedString("LDAP attribute for the user profile picture.", false),
+			"ldap_attribute_user_language":           optionalComputedString("LDAP attribute for the user language.", false),
 			"ldap_attribute_group_member":            optionalComputedString("LDAP attribute for group membership.", false),
 			"ldap_attribute_group_unique_identifier": optionalComputedString("LDAP attribute for the group unique identifier.", false),
 			"ldap_attribute_group_name":              optionalComputedString("LDAP attribute for the group name.", false),
 			"ldap_admin_group_name":                  optionalComputedString("LDAP group name granting admin privileges.", false),
 			"ldap_soft_delete_users":                 optionalComputedString("Whether to soft-delete users removed from LDAP (\"true\" or \"false\").", false),
+			"ldap_allow_profile_picture_override":    optionalComputedString("Whether LDAP users can change the profile picture synced from LDAP (\"true\" or \"false\").", false),
 
 			"logo":                    applicationImageAttribute("The application logo."),
 			"dark_logo":               applicationImageAttribute("The application logo in dark mode."),
@@ -391,28 +290,11 @@ func (r *applicationConfigResource) Configure(_ context.Context, req resource.Co
 	r.client = c
 }
 
-// applyConfig merges the plan with the current server config, performs the PUT
-// and writes the response back into the plan model.
+// applyConfig sends the configured values and writes the resulting configuration back into the plan model
 func (r *applicationConfigResource) applyConfig(ctx context.Context, plan *applicationConfigModel, diags *diag.Diagnostics) {
-	current, err := r.client.GetApplicationConfig(ctx)
-	if err != nil {
-		diags.AddError(
-			"Error reading application configuration",
-			"Could not read current application configuration: "+err.Error(),
-		)
-		return
-	}
-
-	checkEmailSettingAttributes(plan, current, diags)
-	if diags.HasError() {
-		return
-	}
-
-	payload := modelToApplicationConfig(plan, current)
-
 	tflog.Debug(ctx, "Updating application configuration")
 
-	updated, err := r.client.UpdateApplicationConfig(ctx, payload)
+	updated, err := r.client.UpdateApplicationConfig(ctx, applicationConfigPatch(plan))
 	if err != nil {
 		diags.AddError(
 			"Error updating application configuration",

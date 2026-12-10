@@ -31,35 +31,28 @@ output "ldap_enabled" {
 
 ### Read-Only
 
-- `accent_color` (String) Accent color used in the UI.
 - `allow_own_account_edit` (String) Whether users can edit their own account.
 - `allow_user_signups` (String) User signup mode.
 - `app_name` (String) The name of the application.
-- `disable_animations` (String) Whether UI animations are disabled.
-- `email_api_key_expiration_enabled` (String) Whether API key expiration emails are enabled.
-- `email_login_notification_enabled` (String) Whether login notification emails are enabled. Pocket ID < 2.19.0 only; empty on newer versions.
-- `email_login_notification_mode` (String) When login notification emails are sent. Pocket ID >= 2.19.0 only; empty on older versions.
-- `email_one_time_access_as_admin_enabled` (String) Whether admins can use one-time access email links.
-- `email_one_time_access_as_unauthenticated_enabled` (String) Whether unauthenticated users can request one-time access email links.
-- `email_verification` (String) Email verification mode. Pocket ID >= 2.19.0 only; empty on older versions.
-- `email_verification_enabled` (String) Whether email verification is enabled. Pocket ID < 2.19.0 only; empty on newer versions.
+- `email_verification` (String) Email verification mode.
 - `emails_verified` (String) Whether user emails are considered verified.
 - `home_page_url` (String) URL of the application home page.
 - `id` (String) Fixed identifier of the application configuration singleton.
 - `ldap_admin_group_name` (String) LDAP group name granting admin privileges.
+- `ldap_allow_profile_picture_override` (String) Whether LDAP users can change the profile picture synced from LDAP.
 - `ldap_attribute_group_member` (String) LDAP attribute for group membership.
 - `ldap_attribute_group_name` (String) LDAP attribute for the group name.
 - `ldap_attribute_group_unique_identifier` (String) LDAP attribute for the group unique identifier.
 - `ldap_attribute_user_display_name` (String) LDAP attribute for the user display name.
 - `ldap_attribute_user_email` (String) LDAP attribute for the user email.
 - `ldap_attribute_user_first_name` (String) LDAP attribute for the user first name.
+- `ldap_attribute_user_language` (String) LDAP attribute for the user language.
 - `ldap_attribute_user_last_name` (String) LDAP attribute for the user last name.
 - `ldap_attribute_user_profile_picture` (String) LDAP attribute for the user profile picture.
 - `ldap_attribute_user_unique_identifier` (String) LDAP attribute for the user unique identifier.
 - `ldap_attribute_user_username` (String) LDAP attribute for the username.
 - `ldap_base` (String) LDAP search base.
 - `ldap_bind_dn` (String) LDAP bind DN.
-- `ldap_bind_password` (String, Sensitive) LDAP bind password.
 - `ldap_enabled` (String) Whether LDAP integration is enabled.
 - `ldap_skip_cert_verify` (String) Whether LDAP certificate verification is skipped.
 - `ldap_soft_delete_users` (String) Whether users removed from LDAP are soft-deleted.
@@ -70,9 +63,9 @@ output "ldap_enabled" {
 - `session_duration` (String) Session duration in minutes.
 - `signup_default_custom_claims` (String) JSON object of custom claims assigned to users created via signup.
 - `signup_default_user_group_ids` (String) JSON array of user group IDs assigned to users created via signup.
+- `smtp_enabled` (String) Whether Pocket ID sends emails.
 - `smtp_from` (String) Email address used as the sender.
 - `smtp_host` (String) SMTP server host.
-- `smtp_password` (String, Sensitive) SMTP authentication password.
 - `smtp_port` (String) SMTP server port.
 - `smtp_skip_cert_verify` (String) Whether SMTP certificate verification is skipped.
 - `smtp_tls` (String) SMTP TLS mode.
