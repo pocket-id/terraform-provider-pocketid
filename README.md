@@ -24,6 +24,11 @@ provider "pocketid" {
 
 The provider also reads `POCKETID_BASE_URL` and `POCKETID_API_TOKEN` from the environment.
 
+> [!NOTE]
+> `pocket-id/pocketid` isn't on the Terraform Registry yet, because publishing it needs HCP Terraform, which HashiCorp suspended on December 9, 2026 after a security incident. OpenTofu installs it as usual.
+>
+> With Terraform, download the zip for your platform from the [latest release](https://github.com/pocket-id/terraform-provider-pocketid/releases/latest), check it against the `SHA256SUMS` file, and put it, without unpacking it, into `~/.terraform.d/plugins/registry.terraform.io/pocket-id/pocketid/` (`%APPDATA%\terraform.d\plugins\registry.terraform.io\pocket-id\pocketid\` on Windows). `terraform init` then installs the provider from there without any other configuration. Delete the zip once the provider is on the registry.
+
 ### API key
 
 Provider 3.x works with Pocket ID v3. Keep using provider 2.x with Pocket ID v2.
