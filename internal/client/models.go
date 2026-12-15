@@ -263,3 +263,17 @@ type APIUpdateRequest struct {
 	Name                  string `json:"name"`
 	AccessTokenSigningAlg string `json:"accessTokenSigningAlg"`
 }
+
+// APIClientGrant represents what a client may request from an API, split by whether the tokens act for a user or for the client itself
+type APIClientGrant struct {
+	UserDelegatedAccess        bool     `json:"userDelegatedAccess"`
+	ClientAccess               bool     `json:"clientAccess"`
+	UserDelegatedPermissionIDs []string `json:"userDelegatedPermissionIds"`
+	ClientPermissionIDs        []string `json:"clientPermissionIds"`
+}
+
+// ClientAPIGrant represents the grant a client holds on an API, as listed for the client
+type ClientAPIGrant struct {
+	API API `json:"api"`
+	APIClientGrant
+}

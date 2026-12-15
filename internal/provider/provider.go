@@ -216,5 +216,6 @@ func (p *pocketIDProvider) Resources(_ context.Context) []func() resource.Resour
 		resources.NewScimServiceProviderResource,
 		resources.NewLdapSyncResource,
 		resources.NewAPIResource,
+		resources.NewAPIClientAccessResource,
 	}
 }

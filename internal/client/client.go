@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -903,6 +904,52 @@ func (c *Client) UpdateAPICIMDAccess(ctx context.Context, id string, enabled boo
 // An API that is already gone is not an error
 func (c *Client) DeleteAPI(ctx context.Context, id string) error {
 	_, err := c.doRequest(ctx, http.MethodDelete, "/api/admin/apis/"+id, nil)
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
+// clientIDSegment encodes a client ID the way Pocket ID accepts it in a path, as a client ID may contain slashes and other characters a path segment can't carry
+func clientIDSegment(clientID string) string {
+	return "~" + base64.RawURLEncoding.EncodeToString([]byte(clientID))
+}
+
+// ListClientAPIGrants returns the grants a client holds, one for each API it may request tokens for
+func (c *Client) ListClientAPIGrants(ctx context.Context, clientID string) ([]ClientAPIGrant, error) {
+	body, err := c.doRequest(ctx, http.MethodGet, "/api/admin/api-access/"+clientIDSegment(clientID)+"/apis", nil)
+	if err != nil {
+		return nil, err
+	}
+
+	var result []ClientAPIGrant
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("error unmarshaling response: %w", err)
+	}
+
+	return result, nil
+}
+
+// UpdateAPIClientGrant replaces the grant a client holds on an API and returns the grant Pocket ID stored
+// Pocket ID rejects a grant the client can't hold, such as client access for a public client
+func (c *Client) UpdateAPIClientGrant(ctx context.Context, apiID, clientID string, grant *APIClientGrant) (*APIClientGrant, error) {
+	body, err := c.doRequest(ctx, http.MethodPut, "/api/admin/apis/"+apiID+"/clients/"+clientIDSegment(clientID), grant)
+	if err != nil {
+		return nil, err
+	}
+
+	var result APIClientGrant
+	if err := json.Unmarshal(body, &result); err != nil {
+		return nil, fmt.Errorf("error unmarshaling response: %w", err)
+	}
+
+	return &result, nil
+}
+
+// DeleteAPIClientGrant revokes the grant a client holds on an API
+// A grant whose API or client is already gone is not an error
+func (c *Client) DeleteAPIClientGrant(ctx context.Context, apiID, clientID string) error {
+	_, err := c.doRequest(ctx, http.MethodDelete, "/api/admin/apis/"+apiID+"/clients/"+clientIDSegment(clientID), nil)
 	if IsNotFound(err) {
 		return nil
 	}
