@@ -76,14 +76,14 @@ func (m clientSecretPlanModifier) PlanModifyString(ctx context.Context, req plan
 }
 
 // replacesClientSecret reports whether an update gives the client a new secret
-// The value and the expiry of a secret are fixed once it is created, so changing either of them needs a new secret
+// The value and the expiry of a secret are fixed once it is created, so changing either of them needs a new secret, and so does a public client that becomes confidential
 func replacesClientSecret(config, plan, state *clientResourceModel) bool {
 	if plan.IsPublic.ValueBool() {
 		return false
 	}
 	secretChanged := !config.ClientSecret.IsNull() && !config.ClientSecret.Equal(state.ClientSecret)
 	expiryChanged := !config.ClientSecretExpiresAt.Equal(state.ClientSecretExpiresAt)
-	return secretChanged || expiryChanged
+	return secretChanged || expiryChanged || state.IsPublic.ValueBool()
 }
 
 // clientResourceModel maps the resource schema data.

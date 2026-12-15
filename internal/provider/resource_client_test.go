@@ -1240,3 +1240,38 @@ func TestAccResourceClient_secretExpiry(t *testing.T) {
 		},
 	})
 }
+
+// TestAccResourceClient_publicToConfidential checks that a public client gets a secret when it becomes confidential
+// Only creating a client used to generate one, which left such a client without any secret
+func TestAccResourceClient_publicToConfidential(t *testing.T) {
+	resourceName := "pocketid_client.test"
+
+	var clientID string
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccResourceClientConfig_settings("public-to-confidential", `
+  is_public = true
+`),
+				Check: resource.TestCheckNoResourceAttr(resourceName, "client_secret"),
+			},
+			{
+				Config: testAccResourceClientConfig_settings("public-to-confidential", ""),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet(resourceName, "client_secret"),
+					resource.TestCheckResourceAttrSet(resourceName, "client_secret_id"),
+					resource.TestCheckResourceAttrWith(resourceName, "id", func(v string) error {
+						clientID = v
+						return nil
+					}),
+					func(*terraform.State) error {
+						return checkClientSecretCount(clientID, 1)
+					},
+				),
+			},
+		},
+	})
+}
