@@ -19,6 +19,22 @@ type mapping struct {
 }
 
 var mappings = map[string]mapping{
+	"pocketid_api": {
+		routes: []string{
+			"POST /api/admin/apis",
+			"PATCH /api/admin/apis/{id}",
+			"DELETE /api/admin/apis/{id}",
+			"PUT /api/admin/apis/{id}/permissions",
+			"PUT /api/admin/apis/{id}/cimd-access",
+		},
+		nested: map[string]string{"PUT /api/admin/apis/{id}/cimd-access": "cimdAccess"},
+		renamed: map[string]string{
+			"cimdAccess.enabled":       "allow_cimd_clients",
+			"cimdAccess.permissionIds": "permissions.allowed_for_cimd_clients",
+		},
+		// The key of a permission is its key in the map of permissions, so it has no attribute of its own
+		unsupported: []string{"permissions.key"},
+	},
 	"pocketid_application_config": {
 		routes: []string{
 			"PATCH /api/admin/application-configuration",

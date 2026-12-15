@@ -300,6 +300,11 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 	return respBody, nil
 }
 
+// IsNotFound reports whether a request failed because Pocket ID doesn't have what was asked for
+func IsNotFound(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "HTTP 404")
+}
+
 // parseRetryAfter parses the Retry-After header value
 // It can be either a delay in seconds or an HTTP-date
 func parseRetryAfter(retryAfter string) int {
@@ -457,7 +462,7 @@ func (c *Client) GenerateClientSecret(ctx context.Context, clientID string, secr
 // UI.
 func (c *Client) DeleteClientSecret(ctx context.Context, clientID, secretID string) error {
 	_, err := c.doRequest(ctx, "DELETE", fmt.Sprintf("/api/admin/clients/%s/secrets/%s", clientID, secretID), nil)
-	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
+	if IsNotFound(err) {
 		return nil
 	}
 	return err
@@ -467,7 +472,7 @@ func (c *Client) DeleteClientSecret(ctx context.Context, clientID, secretID stri
 // an OIDC client. A logo that is already gone is not an error.
 func (c *Client) DeleteClientLogo(ctx context.Context, clientID string, light bool) error {
 	_, err := c.doRequest(ctx, http.MethodDelete, fmt.Sprintf("/api/admin/clients/%s/logo?light=%t", clientID, light), nil)
-	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
+	if IsNotFound(err) {
 		return nil
 	}
 	return err
@@ -759,7 +764,7 @@ func (c *Client) ApplicationImageSet(ctx context.Context, image ApplicationImage
 	endpoint.RawQuery = query.Encode()
 
 	_, err = c.doRequest(ctx, http.MethodGet, endpoint.String(), nil)
-	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
+	if IsNotFound(err) {
 		return false, nil
 	}
 	return err == nil, err
@@ -769,7 +774,7 @@ func (c *Client) ApplicationImageSet(ctx context.Context, image ApplicationImage
 // image that has no custom version is not an error.
 func (c *Client) DeleteApplicationImage(ctx context.Context, image ApplicationImage) error {
 	_, err := c.doRequest(ctx, http.MethodDelete, "/api/admin/application-assets/"+string(image), nil)
-	if err != nil && strings.Contains(err.Error(), "HTTP 404") {
+	if IsNotFound(err) {
 		return nil
 	}
 	return err
@@ -846,6 +851,61 @@ func (c *Client) UpdateScimServiceProvider(ctx context.Context, id string, req *
 // DeleteScimServiceProvider deletes a SCIM service provider configuration by ID.
 func (c *Client) DeleteScimServiceProvider(ctx context.Context, id string) error {
 	_, err := c.doRequest(ctx, "DELETE", "/api/admin/scim/service-provider/"+id, nil)
+	return err
+}
+
+// API methods
+
+// apiRequest performs a request to an endpoint that answers with an API
+func (c *Client) apiRequest(ctx context.Context, method, endpoint string, body any) (*API, error) {
+	respBody, err := c.doRequest(ctx, method, endpoint, body)
+	if err != nil {
+		return nil, err
+	}
+
+	var result API
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		return nil, fmt.Errorf("error unmarshaling response: %w", err)
+	}
+
+	return &result, nil
+}
+
+// CreateAPI creates a new API, which starts without permissions
+func (c *Client) CreateAPI(ctx context.Context, req *APICreateRequest) (*API, error) {
+	return c.apiRequest(ctx, http.MethodPost, "/api/admin/apis", req)
+}
+
+// GetAPI retrieves an API by ID
+func (c *Client) GetAPI(ctx context.Context, id string) (*API, error) {
+	return c.apiRequest(ctx, http.MethodGet, "/api/admin/apis/"+id, nil)
+}
+
+// UpdateAPI updates an existing API
+func (c *Client) UpdateAPI(ctx context.Context, id string, req *APIUpdateRequest) (*API, error) {
+	return c.apiRequest(ctx, http.MethodPatch, "/api/admin/apis/"+id, req)
+}
+
+// UpdateAPIPermissions replaces all permissions of an API
+// Pocket ID matches them by key, so a permission that keeps its key also keeps its ID and the grants clients hold on it
+func (c *Client) UpdateAPIPermissions(ctx context.Context, id string, permissions []APIPermissionInput) (*API, error) {
+	req := map[string][]APIPermissionInput{"permissions": permissions}
+	return c.apiRequest(ctx, http.MethodPut, "/api/admin/apis/"+id+"/permissions", req)
+}
+
+// UpdateAPICIMDAccess replaces whether clients registered through a Client ID Metadata Document may use an API, and which of its permissions they may request
+func (c *Client) UpdateAPICIMDAccess(ctx context.Context, id string, enabled bool, permissionIDs []string) (*API, error) {
+	req := map[string]any{"enabled": enabled, "permissionIds": permissionIDs}
+	return c.apiRequest(ctx, http.MethodPut, "/api/admin/apis/"+id+"/cimd-access", req)
+}
+
+// DeleteAPI deletes an API together with its permissions and every client's access to it
+// An API that is already gone is not an error
+func (c *Client) DeleteAPI(ctx context.Context, id string) error {
+	_, err := c.doRequest(ctx, http.MethodDelete, "/api/admin/apis/"+id, nil)
+	if IsNotFound(err) {
+		return nil
+	}
 	return err
 }
 

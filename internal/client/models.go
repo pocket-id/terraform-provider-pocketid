@@ -225,3 +225,41 @@ type ScimServiceProviderCreateRequest struct {
 	SkipCertVerify bool   `json:"skipCertVerify"`
 	Disabled       bool   `json:"disabled"`
 }
+
+// API represents a resource server that clients request access tokens for
+type API struct {
+	ID                    string          `json:"id"`
+	Name                  string          `json:"name"`
+	Resource              string          `json:"resource"`
+	Permissions           []APIPermission `json:"permissions"`
+	AllowCIMDClients      bool            `json:"allowCimdClients"`
+	AccessTokenSigningAlg string          `json:"accessTokenSigningAlg"`
+}
+
+// APIPermission represents a permission of an API, whose key is the scope clients request
+type APIPermission struct {
+	ID string `json:"id"`
+	APIPermissionInput
+	AllowedForCIMDClients bool `json:"allowedForCimdClients"`
+}
+
+// APIPermissionInput holds the properties of a permission that can be set
+type APIPermissionInput struct {
+	Key         string  `json:"key"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	Icon        string  `json:"icon"`
+}
+
+// APICreateRequest represents a request to create an API
+type APICreateRequest struct {
+	Name     string `json:"name"`
+	Resource string `json:"resource"`
+}
+
+// APIUpdateRequest represents a request to update an API
+// An empty signing algorithm follows the algorithm of the default key
+type APIUpdateRequest struct {
+	Name                  string `json:"name"`
+	AccessTokenSigningAlg string `json:"accessTokenSigningAlg"`
+}
