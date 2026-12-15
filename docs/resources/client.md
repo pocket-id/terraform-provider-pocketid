@@ -130,8 +130,43 @@ resource "pocketid_client" "federated_app" {
       issuer   = "https://token.actions.githubusercontent.com"
       subject  = "repo:example/repo:ref:refs/heads/main"
       audience = "https://pocket-id.example.com"
+    },
+    # An issuer that does not publish its keys, so they are configured here
+    {
+      issuer            = "https://ci.example.com"
+      replay_protection = true
+      public_keys       = [file("${path.module}/ci-public-key.jwk.json")]
     }
   ]
+}
+
+# Tune the tokens and the sign-in behaviour of a client
+resource "pocketid_client" "cli" {
+  name = "Command-line tool"
+
+  callback_urls = [
+    "http://localhost:8250/callback"
+  ]
+
+  is_public                      = true
+  notes                          = "Managed by Terraform, ask the platform team before changing it."
+  skip_consent                   = true
+  device_code_enabled            = true
+  token_signing_alg              = "ES384"
+  access_token_duration_minutes  = 15
+  refresh_token_duration_minutes = 10080
+  backchannel_logout_url         = "https://cli.example.com/backchannel-logout"
+}
+
+# Let the client secret expire, and change the date to replace the secret
+resource "pocketid_client" "expiring_secret" {
+  name = "Service with an expiring secret"
+
+  callback_urls = [
+    "https://service.example.com/callback"
+  ]
+
+  client_secret_expires_at = "2027-06-30T00:00:00Z"
 }
 
 # Set the client's logos from image URLs
@@ -169,6 +204,21 @@ output "spa_client_id" {
 }
 ```
 
+## Optional settings
+
+`notes`, `backchannel_logout_url`, `skip_consent`, `device_code_enabled`, `token_signing_alg`, `access_token_duration_minutes`, `refresh_token_duration_minutes`, `claim_mapping_policy_id` and `disabled` are only managed while they are set.
+
+- **Not set means not managed.** A new client gets the value Pocket ID assigns, and a value changed in the Pocket ID UI is left untouched.
+- **Removing** one of them from the configuration keeps its last value. Set it explicitly to change it back, for example `disabled = false` or `claim_mapping_policy_id = ""`.
+
+## Client secret expiry
+
+`client_secret_expires_at` sets when the client secret stops working. Pocket ID can't change the expiry of an existing secret, so changing the attribute replaces the secret and revokes the previous one right away.
+
+- A secret that Pocket ID generated is replaced by a new one, so everything that uses `client_secret` has to pick up the new value in the same apply.
+- A secret set through `client_secret` keeps its value and only gets the new expiry.
+- Terraform only revokes the secret it tracks. The secrets of an imported client are not tracked, so they stay valid until you revoke them in Pocket ID.
+
 ## Logos
 
 `logo_url` and `dark_logo_url` are downloaded by Pocket ID, so the URL must be reachable from the Pocket ID server.
@@ -187,18 +237,28 @@ output "spa_client_id" {
 
 ### Optional
 
+- `access_token_duration_minutes` (Number) Lifetime of the access tokens issued to this client, in minutes.
 - `allowed_user_groups` (Set of String) Set of user group IDs that are allowed to use this client. If empty, all users can use this client.
+- `backchannel_logout_url` (String) URL Pocket ID sends a logout token to when a user loses access to the client (OpenID Connect Back-Channel Logout). Public clients need an HTTPS URL.
+- `claim_mapping_policy_id` (String) ID of the claim mapping policy that decides which claims this client's tokens carry. An empty string follows the default policy.
 - `client_id` (String) The client ID to use for the OIDC client. If not set, one will be generated. Must be between 2 and 128 characters.
 - `client_secret` (String, Sensitive) The client secret for non-public clients. Only available during resource creation for non-public clients.When specified, it must have at least a length of 16 and consist only of printable ASCII characters.It is recommended to leave this empty and let Pocket ID automatically generate a secret.
+- `client_secret_expires_at` (String) RFC 3339 timestamp after which the client secret stops working, for example 2027-01-01T00:00:00Z. When not set, the secret never expires. The expiry of a secret can't be changed, so changing this attribute replaces the secret, and one that Pocket ID generated gets a new value.
 - `dark_logo_url` (String) URL of the client's dark-mode logo, downloaded by Pocket ID. When not set, a logo added outside Terraform is left untouched; removing a URL that Terraform set deletes the logo.
+- `device_code_enabled` (Boolean) Whether this client may use the device authorization grant, which lets TVs and command-line tools sign in with a code.
+- `disabled` (Boolean) Whether the client is disabled. Nobody can sign in to a disabled client, while its settings, groups and secrets are kept.
 - `federated_identities` (Attributes List) List of federated identities (workload identity federation) allowed to authenticate as this client. (see [below for nested schema](#nestedatt--federated_identities))
 - `is_public` (Boolean) Whether this is a public client (no client secret). Defaults to false.
 - `launch_url` (String) Optional launch URL associated with the client.
 - `logo_url` (String) URL of the client's logo, downloaded by Pocket ID. When not set, a logo added outside Terraform is left untouched; removing a URL that Terraform set deletes the logo.
 - `logout_callback_urls` (List of String) List of allowed logout callback URLs for the OIDC client.
+- `notes` (String) Notes about the client, which only admins see.
 - `pkce_enabled` (Boolean) Whether PKCE is enabled for this client. Defaults to true.
+- `refresh_token_duration_minutes` (Number) Lifetime of the refresh tokens issued to this client, in minutes. It restarts whenever the client refreshes its tokens.
 - `requires_pushed_authorization_requests` (Boolean) Whether this client requires Pushed Authorization Requests (PAR, RFC 9126). Defaults to false. Applies to confidential clients only — Pocket ID coerces this to false for public clients (is_public = true).
 - `requires_reauthentication` (Boolean) Whether this client requires reauthentication for certain flows. Defaults to false.
+- `skip_consent` (Boolean) Whether users sign in to this client without being asked for their consent. Only use this for clients you trust.
+- `token_signing_alg` (String) Algorithm that signs the ID tokens, logout tokens and access tokens this client receives, such as RS256 or ES384. An empty string follows the algorithm of the instance's default key.
 
 ### Read-Only
 
@@ -217,5 +277,7 @@ Required:
 Optional:
 
 - `audience` (String) The expected audience of the federated identity token.
-- `jwks` (String) Optional JWKS used to validate the federated identity token.
+- `jwks` (String) URL of the JWKS used to validate the federated identity token. When neither this nor public_keys is set, Pocket ID fetches /.well-known/jwks.json from the issuer.
+- `public_keys` (List of String) Public keys used to validate the federated identity token, each a JSON Web Key (JWK) with a kid. Use this instead of jwks when the issuer does not publish its keys.
+- `replay_protection` (Boolean) Whether a federated identity token can be used only once. Defaults to false.
 - `subject` (String) The expected subject of the federated identity token.

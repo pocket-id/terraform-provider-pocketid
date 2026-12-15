@@ -437,8 +437,8 @@ func (c *Client) UpdateClientAllowedUserGroups(ctx context.Context, clientID str
 // GenerateClientSecret adds a secret to an OIDC client.
 // The secret is optional and a random secret is generated if it is left empty.
 // The returned ID identifies the created secret so it can be revoked later.
-func (c *Client) GenerateClientSecret(ctx context.Context, clientID string, secret string) (ClientSecretResponse, error) {
-	req := ClientSecretRequest{Secret: secret}
+func (c *Client) GenerateClientSecret(ctx context.Context, clientID string, secret string, expiresAt *string) (ClientSecretResponse, error) {
+	req := ClientSecretRequest{Secret: secret, ExpiresAt: expiresAt}
 	body, err := c.doRequest(ctx, "POST", fmt.Sprintf("/api/admin/clients/%s/secrets", clientID), req)
 	if err != nil {
 		return ClientSecretResponse{}, err

@@ -127,8 +127,43 @@ resource "pocketid_client" "federated_app" {
       issuer   = "https://token.actions.githubusercontent.com"
       subject  = "repo:example/repo:ref:refs/heads/main"
       audience = "https://pocket-id.example.com"
+    },
+    # An issuer that does not publish its keys, so they are configured here
+    {
+      issuer            = "https://ci.example.com"
+      replay_protection = true
+      public_keys       = [file("${path.module}/ci-public-key.jwk.json")]
     }
   ]
+}
+
+# Tune the tokens and the sign-in behaviour of a client
+resource "pocketid_client" "cli" {
+  name = "Command-line tool"
+
+  callback_urls = [
+    "http://localhost:8250/callback"
+  ]
+
+  is_public                      = true
+  notes                          = "Managed by Terraform, ask the platform team before changing it."
+  skip_consent                   = true
+  device_code_enabled            = true
+  token_signing_alg              = "ES384"
+  access_token_duration_minutes  = 15
+  refresh_token_duration_minutes = 10080
+  backchannel_logout_url         = "https://cli.example.com/backchannel-logout"
+}
+
+# Let the client secret expire, and change the date to replace the secret
+resource "pocketid_client" "expiring_secret" {
+  name = "Service with an expiring secret"
+
+  callback_urls = [
+    "https://service.example.com/callback"
+  ]
+
+  client_secret_expires_at = "2027-06-30T00:00:00Z"
 }
 
 # Set the client's logos from image URLs
@@ -165,6 +200,21 @@ output "spa_client_id" {
   value = pocketid_client.spa_app.id
 }
 ```
+
+## Optional settings
+
+`notes`, `backchannel_logout_url`, `skip_consent`, `device_code_enabled`, `token_signing_alg`, `access_token_duration_minutes`, `refresh_token_duration_minutes`, `claim_mapping_policy_id` and `disabled` are only managed while they are set.
+
+- **Not set means not managed.** A new client gets the value Pocket ID assigns, and a value changed in the Pocket ID UI is left untouched.
+- **Removing** one of them from the configuration keeps its last value. Set it explicitly to change it back, for example `disabled = false` or `claim_mapping_policy_id = ""`.
+
+## Client secret expiry
+
+`client_secret_expires_at` sets when the client secret stops working. Pocket ID can't change the expiry of an existing secret, so changing the attribute replaces the secret and revokes the previous one right away.
+
+- A secret that Pocket ID generated is replaced by a new one, so everything that uses `client_secret` has to pick up the new value in the same apply.
+- A secret set through `client_secret` keeps its value and only gets the new expiry.
+- Terraform only revokes the secret it tracks. The secrets of an imported client are not tracked, so they stay valid until you revoke them in Pocket ID.
 
 ## Logos
 

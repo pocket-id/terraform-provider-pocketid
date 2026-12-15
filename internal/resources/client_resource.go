@@ -2,11 +2,14 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -14,6 +17,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -41,45 +46,47 @@ type clientResource struct {
 	client *client.Client
 }
 
-// clientResourceModel maps the resource schema data.
-// clientSecretIDPlanModifier keeps client_secret_id at its prior value unless
-// client_secret is actually changing. A rotation creates a new secret, so its
-// id is only known after apply; using the prior value there would make the
-// applied result differ from the plan. Keeping the prior value in every other
-// case avoids a spurious "known after apply" diff on unrelated updates.
-type clientSecretIDPlanModifier struct{}
+// clientSecretPlanModifier keeps client_secret and client_secret_id at their prior values unless the secret is being replaced
+// The replacement is only known after apply, while keeping the prior values in every other case avoids a spurious "known after apply" diff on unrelated updates
+type clientSecretPlanModifier struct{}
 
-func (m clientSecretIDPlanModifier) Description(context.Context) string {
-	return "Keeps the prior client_secret_id unless client_secret is changing."
+func (m clientSecretPlanModifier) Description(context.Context) string {
+	return "Keeps the prior value unless the client secret is being replaced."
 }
 
-func (m clientSecretIDPlanModifier) MarkdownDescription(ctx context.Context) string {
+func (m clientSecretPlanModifier) MarkdownDescription(ctx context.Context) string {
 	return m.Description(ctx)
 }
 
-func (m clientSecretIDPlanModifier) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	// Nothing to carry over when creating or destroying.
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+func (m clientSecretPlanModifier) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	// A configured secret is planned as it is, and there is no prior value when creating
+	if req.State.Raw.IsNull() || !req.PlanValue.IsUnknown() {
 		return
 	}
 
-	var stateSecret, planSecret types.String
-	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("client_secret"), &stateSecret)...)
-	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("client_secret"), &planSecret)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	// Mirrors the rotation condition in Update: a rotation only happens when
-	// the planned secret is known, set, and different from the stored one.
-	rotating := !planSecret.IsNull() && !planSecret.IsUnknown() && !planSecret.Equal(stateSecret)
-	if rotating {
+	var config, plan, state clientResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || replacesClientSecret(&config, &plan, &state) {
 		return
 	}
 
 	resp.PlanValue = req.StateValue
 }
 
+// replacesClientSecret reports whether an update gives the client a new secret
+// The value and the expiry of a secret are fixed once it is created, so changing either of them needs a new secret
+func replacesClientSecret(config, plan, state *clientResourceModel) bool {
+	if plan.IsPublic.ValueBool() {
+		return false
+	}
+	secretChanged := !config.ClientSecret.IsNull() && !config.ClientSecret.Equal(state.ClientSecret)
+	expiryChanged := !config.ClientSecretExpiresAt.Equal(state.ClientSecretExpiresAt)
+	return secretChanged || expiryChanged
+}
+
+// clientResourceModel maps the resource schema data.
 type clientResourceModel struct {
 	ID                                  types.String `tfsdk:"id"`
 	Name                                types.String `tfsdk:"name"`
@@ -99,22 +106,36 @@ type clientResourceModel struct {
 	FederatedIdentities                 types.List   `tfsdk:"federated_identities"`
 	ClientSecret                        types.String `tfsdk:"client_secret"`
 	ClientSecretID                      types.String `tfsdk:"client_secret_id"`
+	ClientSecretExpiresAt               types.String `tfsdk:"client_secret_expires_at"`
+	Notes                               types.String `tfsdk:"notes"`
+	BackchannelLogoutURL                types.String `tfsdk:"backchannel_logout_url"`
+	SkipConsent                         types.Bool   `tfsdk:"skip_consent"`
+	DeviceCodeEnabled                   types.Bool   `tfsdk:"device_code_enabled"`
+	TokenSigningAlg                     types.String `tfsdk:"token_signing_alg"`
+	AccessTokenDurationMinutes          types.Int64  `tfsdk:"access_token_duration_minutes"`
+	RefreshTokenDurationMinutes         types.Int64  `tfsdk:"refresh_token_duration_minutes"`
+	ClaimMappingPolicyID                types.String `tfsdk:"claim_mapping_policy_id"`
+	Disabled                            types.Bool   `tfsdk:"disabled"`
 }
 
 // clientFederatedIdentityModel maps a single federated identity nested object.
 type clientFederatedIdentityModel struct {
-	Issuer   types.String `tfsdk:"issuer"`
-	Subject  types.String `tfsdk:"subject"`
-	Audience types.String `tfsdk:"audience"`
-	JWKS     types.String `tfsdk:"jwks"`
+	Issuer           types.String `tfsdk:"issuer"`
+	Subject          types.String `tfsdk:"subject"`
+	Audience         types.String `tfsdk:"audience"`
+	JWKS             types.String `tfsdk:"jwks"`
+	PublicKeys       types.List   `tfsdk:"public_keys"`
+	ReplayProtection types.Bool   `tfsdk:"replay_protection"`
 }
 
 // federatedIdentityAttrTypes is the attribute-type map for a federated identity object.
 var federatedIdentityAttrTypes = map[string]attr.Type{
-	"issuer":   types.StringType,
-	"subject":  types.StringType,
-	"audience": types.StringType,
-	"jwks":     types.StringType,
+	"issuer":            types.StringType,
+	"subject":           types.StringType,
+	"audience":          types.StringType,
+	"jwks":              types.StringType,
+	"public_keys":       types.ListType{ElemType: jsontypes.NormalizedType{}},
+	"replay_protection": types.BoolType,
 }
 
 // Metadata returns the resource type name.
@@ -166,7 +187,7 @@ func (r *clientResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 					),
 				},
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					clientSecretPlanModifier{},
 				},
 			},
 			"client_secret_id": schema.StringAttribute{
@@ -174,8 +195,14 @@ func (r *clientResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 					"previous secret when client_secret is rotated.",
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
-					clientSecretIDPlanModifier{},
+					clientSecretPlanModifier{},
 				},
+			},
+			"client_secret_expires_at": schema.StringAttribute{
+				Description: "RFC 3339 timestamp after which the client secret stops working, for example 2027-01-01T00:00:00Z. " +
+					"When not set, the secret never expires. The expiry of a secret can't be changed, so changing this " +
+					"attribute replaces the secret, and one that Pocket ID generated gets a new value.",
+				Optional: true,
 			},
 			"callback_urls": schema.ListAttribute{
 				Description: "List of allowed callback URLs for the OIDC client.",
@@ -235,8 +262,25 @@ func (r *clientResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 							Optional:    true,
 						},
 						"jwks": schema.StringAttribute{
-							Description: "Optional JWKS used to validate the federated identity token.",
+							Description: "URL of the JWKS used to validate the federated identity token. When neither this nor " +
+								"public_keys is set, Pocket ID fetches /.well-known/jwks.json from the issuer.",
+							Optional: true,
+						},
+						"public_keys": schema.ListAttribute{
+							Description: "Public keys used to validate the federated identity token, each a JSON Web Key (JWK) " +
+								"with a kid. Use this instead of jwks when the issuer does not publish its keys.",
 							Optional:    true,
+							ElementType: jsontypes.NormalizedType{},
+							Validators: []validator.List{
+								listvalidator.SizeAtLeast(1),
+								listvalidator.NoNullValues(),
+							},
+						},
+						"replay_protection": schema.BoolAttribute{
+							Description: "Whether a federated identity token can be used only once. Defaults to false.",
+							Optional:    true,
+							Computed:    true,
+							Default:     booldefault.StaticBool(false),
 						},
 					},
 				},
@@ -269,6 +313,88 @@ func (r *clientResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				Description: "URL of the client's dark-mode logo, downloaded by Pocket ID. When not set, a logo added " +
 					"outside Terraform is left untouched; removing a URL that Terraform set deletes the logo.",
 				Optional: true,
+			},
+			"notes": schema.StringAttribute{
+				Description: "Notes about the client, which only admins see.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseNonNullStateForUnknown(),
+				},
+			},
+			"backchannel_logout_url": schema.StringAttribute{
+				Description: "URL Pocket ID sends a logout token to when a user loses access to the client " +
+					"(OpenID Connect Back-Channel Logout). Public clients need an HTTPS URL.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseNonNullStateForUnknown(),
+				},
+			},
+			"skip_consent": schema.BoolAttribute{
+				Description: "Whether users sign in to this client without being asked for their consent. Only use this for clients you trust.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseNonNullStateForUnknown(),
+				},
+			},
+			"device_code_enabled": schema.BoolAttribute{
+				Description: "Whether this client may use the device authorization grant, which lets TVs and command-line tools sign in with a code.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseNonNullStateForUnknown(),
+				},
+			},
+			"token_signing_alg": schema.StringAttribute{
+				Description: "Algorithm that signs the ID tokens, logout tokens and access tokens this client receives, " +
+					"such as RS256 or ES384. An empty string follows the algorithm of the instance's default key.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseNonNullStateForUnknown(),
+				},
+			},
+			"access_token_duration_minutes": schema.Int64Attribute{
+				Description: "Lifetime of the access tokens issued to this client, in minutes.",
+				Optional:    true,
+				Computed:    true,
+				Validators: []validator.Int64{
+					int64validator.AtLeast(1), // Pocket ID replaces 0 with its default
+				},
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseNonNullStateForUnknown(),
+				},
+			},
+			"refresh_token_duration_minutes": schema.Int64Attribute{
+				Description: "Lifetime of the refresh tokens issued to this client, in minutes. It restarts whenever the client refreshes its tokens.",
+				Optional:    true,
+				Computed:    true,
+				Validators: []validator.Int64{
+					int64validator.AtLeast(1), // Pocket ID replaces 0 with its default
+				},
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseNonNullStateForUnknown(),
+				},
+			},
+			"claim_mapping_policy_id": schema.StringAttribute{
+				Description: "ID of the claim mapping policy that decides which claims this client's tokens carry. " +
+					"An empty string follows the default policy.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseNonNullStateForUnknown(),
+				},
+			},
+			"disabled": schema.BoolAttribute{
+				Description: "Whether the client is disabled. Nobody can sign in to a disabled client, " +
+					"while its settings, groups and secrets are kept.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseNonNullStateForUnknown(),
+				},
 			},
 		},
 	}
@@ -321,6 +447,15 @@ func (r *clientResource) ValidateConfig(ctx context.Context, req resource.Valida
 			"client_secret can only be set for confidential clients. Set is_public = false to use a custom client secret.",
 		)
 	}
+
+	// A public client has no secret that could expire, so the expiry would be ignored without a word
+	if config.IsPublic.ValueBool() && !config.ClientSecretExpiresAt.IsNull() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("client_secret_expires_at"),
+			"Invalid client secret configuration",
+			"client_secret_expires_at can only be set for confidential clients. Set is_public = false to use a client secret.",
+		)
+	}
 }
 
 // Create creates the resource and sets the initial Terraform state.
@@ -329,6 +464,10 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 	var plan clientResourceModel
 	diags := req.Plan.Get(ctx, &plan)
 	resp.Diagnostics.Append(diags...)
+
+	// The configuration tells which optional settings are managed
+	var config clientResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -349,7 +488,7 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 
 	// Build the create request using helper
-	createReq := buildCreateRequestFromPlan(ctx, &plan)
+	createReq := buildCreateRequestFromPlan(ctx, &plan, &config)
 	if !plan.ClientID.IsNull() && !plan.ClientID.IsUnknown() && plan.ClientID.ValueString() != "" {
 		cid := plan.ClientID.ValueString()
 		createReq.ClientID = &cid
@@ -381,6 +520,7 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 	plan.FederatedIdentities = apiModel.FederatedIdentities
 	plan.LaunchURL = apiModel.LaunchURL
 	plan.RequiresPushedAuthorizationRequests = types.BoolValue(clientResp.RequiresPushedAuthorizationRequests)
+	resolveClientSettings(&plan, clientResp)
 
 	// Generate client secret for non-public clients
 	if !plan.IsPublic.ValueBool() {
@@ -389,7 +529,7 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 			customSecret = plan.ClientSecret.ValueString()
 		}
 		tflog.Debug(ctx, "Generating client secret for non-public client")
-		secret, err := r.client.GenerateClientSecret(ctx, clientResp.ID, customSecret)
+		secret, err := r.client.GenerateClientSecret(ctx, clientResp.ID, customSecret, plan.ClientSecretExpiresAt.ValueStringPointer())
 		if err != nil {
 			// Try to clean up the created client
 			_ = r.client.DeleteClient(ctx, clientResp.ID)
@@ -444,7 +584,7 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 	// and returns no ID when the download fails, so the URLs are sent in an
 	// update where a failure can still be cleaned up.
 	if !plan.LogoURL.IsNull() || !plan.DarkLogoURL.IsNull() {
-		logoReq := buildCreateRequestFromPlan(ctx, &plan)
+		logoReq := buildCreateRequestFromPlan(ctx, &plan, &config)
 		logoReq.LogoURL = plan.LogoURL.ValueStringPointer()
 		logoReq.DarkLogoURL = plan.DarkLogoURL.ValueStringPointer()
 		if _, err := r.client.UpdateClient(ctx, clientResp.ID, logoReq); err != nil {
@@ -499,6 +639,7 @@ func (r *clientResource) Read(ctx context.Context, req resource.ReadRequest, res
 	state.RequiresReauthentication = types.BoolValue(clientResp.RequiresReauthentication)
 	state.RequiresPushedAuthorizationRequests = types.BoolValue(clientResp.RequiresPushedAuthorizationRequests)
 	state.FederatedIdentities = federatedIdentitiesToList(ctx, clientResp.Credentials.FederatedIdentities)
+	setClientSettings(&state, clientResp)
 	if clientResp.LaunchURL != "" {
 		state.LaunchURL = types.StringValue(clientResp.LaunchURL)
 	} else {
@@ -575,12 +716,16 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 	diags = req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
 
+	// The configuration tells which optional settings are managed
+	var config clientResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	// Update the client
-	updateReq := buildCreateRequestFromPlan(ctx, &plan)
+	updateReq := buildCreateRequestFromPlan(ctx, &plan, &config)
 
 	// Send a logo URL only when it changed, so Pocket ID doesn't download the image again
 	if !plan.LogoURL.IsNull() && !plan.LogoURL.Equal(state.LogoURL) {
@@ -624,6 +769,7 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 	plan.RequiresReauthentication = types.BoolValue(clientResp.RequiresReauthentication)
 	plan.FederatedIdentities = federatedIdentitiesToList(ctx, clientResp.Credentials.FederatedIdentities)
 	plan.RequiresPushedAuthorizationRequests = types.BoolValue(clientResp.RequiresPushedAuthorizationRequests)
+	resolveClientSettings(&plan, clientResp)
 	if clientResp.LaunchURL != "" {
 		plan.LaunchURL = types.StringValue(clientResp.LaunchURL)
 	} else {
@@ -677,15 +823,13 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 		}
 	}
 
-	// The client secret cannot be retrieved after creation, so preserve the
-	// value from state by default. If the user configures a new value, rotate
-	// the secret via the API.
-	if !plan.ClientSecret.IsNull() && !plan.ClientSecret.IsUnknown() &&
-		plan.ClientSecret.ValueString() != state.ClientSecret.ValueString() {
+	// The client secret cannot be retrieved after creation, so the value from state is preserved unless the secret is replaced
+	if replacesClientSecret(&config, &plan, &state) {
 		tflog.Debug(ctx, "Rotating client secret", map[string]any{
 			"id": plan.ID.ValueString(),
 		})
-		secret, err := r.client.GenerateClientSecret(ctx, plan.ID.ValueString(), plan.ClientSecret.ValueString())
+		// Pocket ID generates the secret when none is configured, which is requested with an empty value
+		secret, err := r.client.GenerateClientSecret(ctx, plan.ID.ValueString(), config.ClientSecret.ValueString(), config.ClientSecretExpiresAt.ValueStringPointer())
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Error updating client secret",
@@ -813,7 +957,8 @@ func (v urlValidator) ValidateString(ctx context.Context, req validator.StringRe
 }
 
 // buildCreateRequestFromPlan converts the Terraform plan model into an API create request.
-func buildCreateRequestFromPlan(ctx context.Context, plan *clientResourceModel) *client.OIDCClientCreateRequest {
+// The optional settings are taken from the configuration, so one that is not configured is never sent and a change made to it outside Terraform is never overwritten
+func buildCreateRequestFromPlan(ctx context.Context, plan, config *clientResourceModel) *client.OIDCClientCreateRequest {
 	var callbackURLs []string
 	_ = plan.CallbackURLs.ElementsAs(ctx, &callbackURLs, false)
 
@@ -847,7 +992,52 @@ func buildCreateRequestFromPlan(ctx context.Context, plan *clientResourceModel) 
 		PkceEnabled:                         plan.PkceEnabled.ValueBool(),
 		IsGroupRestricted:                   isGroupRestricted,
 		Credentials:                         buildCredentialsFromPlan(ctx, plan),
+		Notes:                               config.Notes.ValueStringPointer(),
+		BackchannelLogoutURL:                config.BackchannelLogoutURL.ValueStringPointer(),
+		SkipConsent:                         config.SkipConsent.ValueBoolPointer(),
+		DeviceCodeEnabled:                   config.DeviceCodeEnabled.ValueBoolPointer(),
+		TokenSigningAlg:                     config.TokenSigningAlg.ValueStringPointer(),
+		AccessTokenDurationMinutes:          config.AccessTokenDurationMinutes.ValueInt64Pointer(),
+		RefreshTokenDurationMinutes:         config.RefreshTokenDurationMinutes.ValueInt64Pointer(),
+		ClaimMappingPolicyID:                config.ClaimMappingPolicyID.ValueStringPointer(),
+		Disabled:                            config.Disabled.ValueBoolPointer(),
 	}
+}
+
+// resolveClientSettings fills in the optional settings that are only known after apply with the values Pocket ID reports
+// A planned value is kept even when Pocket ID reports another one, which happens when a setting that is not configured was changed outside Terraform after the plan was made
+func resolveClientSettings(plan *clientResourceModel, api *client.OIDCClient) {
+	reported := *plan
+	setClientSettings(&reported, api)
+	plan.Notes = plannedOr(plan.Notes, reported.Notes)
+	plan.BackchannelLogoutURL = plannedOr(plan.BackchannelLogoutURL, reported.BackchannelLogoutURL)
+	plan.SkipConsent = plannedOr(plan.SkipConsent, reported.SkipConsent)
+	plan.DeviceCodeEnabled = plannedOr(plan.DeviceCodeEnabled, reported.DeviceCodeEnabled)
+	plan.TokenSigningAlg = plannedOr(plan.TokenSigningAlg, reported.TokenSigningAlg)
+	plan.AccessTokenDurationMinutes = plannedOr(plan.AccessTokenDurationMinutes, reported.AccessTokenDurationMinutes)
+	plan.RefreshTokenDurationMinutes = plannedOr(plan.RefreshTokenDurationMinutes, reported.RefreshTokenDurationMinutes)
+	plan.ClaimMappingPolicyID = plannedOr(plan.ClaimMappingPolicyID, reported.ClaimMappingPolicyID)
+	plan.Disabled = plannedOr(plan.Disabled, reported.Disabled)
+}
+
+func plannedOr[T attr.Value](planned, reported T) T {
+	if planned.IsUnknown() {
+		return reported
+	}
+	return planned
+}
+
+// setClientSettings copies the optional settings Pocket ID reports for a client into the model
+func setClientSettings(model *clientResourceModel, api *client.OIDCClient) {
+	model.Notes = types.StringValue(api.Notes)
+	model.BackchannelLogoutURL = types.StringValue(api.BackchannelLogoutURL)
+	model.SkipConsent = types.BoolValue(api.SkipConsent)
+	model.DeviceCodeEnabled = types.BoolValue(api.DeviceCodeEnabled)
+	model.TokenSigningAlg = types.StringValue(api.TokenSigningAlg)
+	model.AccessTokenDurationMinutes = types.Int64Value(api.AccessTokenDurationMinutes)
+	model.RefreshTokenDurationMinutes = types.Int64Value(api.RefreshTokenDurationMinutes)
+	model.ClaimMappingPolicyID = types.StringValue(api.ClaimMappingPolicyID)
+	model.Disabled = types.BoolValue(api.Disabled)
 }
 
 // buildCredentialsFromPlan converts the federated_identities plan list into API credentials.
@@ -865,11 +1055,20 @@ func buildCredentialsFromPlan(ctx context.Context, plan *clientResourceModel) cl
 
 	federated := make([]client.OIDCClientFederatedIdentity, 0, len(identities))
 	for _, identity := range identities {
+		var keys []jsontypes.Normalized
+		_ = identity.PublicKeys.ElementsAs(ctx, &keys, false)
+		publicKeys := make([]json.RawMessage, len(keys))
+		for i, key := range keys {
+			publicKeys[i] = json.RawMessage(key.ValueString())
+		}
+
 		federated = append(federated, client.OIDCClientFederatedIdentity{
-			Issuer:   identity.Issuer.ValueString(),
-			Subject:  identity.Subject.ValueString(),
-			Audience: identity.Audience.ValueString(),
-			JWKS:     identity.JWKS.ValueString(),
+			Issuer:           identity.Issuer.ValueString(),
+			Subject:          identity.Subject.ValueString(),
+			Audience:         identity.Audience.ValueString(),
+			JWKS:             identity.JWKS.ValueString(),
+			PublicKeys:       publicKeys,
+			ReplayProtection: identity.ReplayProtection.ValueBool(),
 		})
 	}
 
@@ -885,11 +1084,22 @@ func federatedIdentitiesToList(ctx context.Context, identities []client.OIDCClie
 
 	models := make([]clientFederatedIdentityModel, 0, len(identities))
 	for _, identity := range identities {
+		publicKeys := types.ListNull(jsontypes.NormalizedType{})
+		if len(identity.PublicKeys) > 0 {
+			keys := make([]jsontypes.Normalized, len(identity.PublicKeys))
+			for i, key := range identity.PublicKeys {
+				keys[i] = jsontypes.NewNormalizedValue(string(key))
+			}
+			publicKeys, _ = types.ListValueFrom(ctx, jsontypes.NormalizedType{}, keys)
+		}
+
 		models = append(models, clientFederatedIdentityModel{
-			Issuer:   types.StringValue(identity.Issuer),
-			Subject:  optionalString(identity.Subject),
-			Audience: optionalString(identity.Audience),
-			JWKS:     optionalString(identity.JWKS),
+			Issuer:           types.StringValue(identity.Issuer),
+			Subject:          optionalString(identity.Subject),
+			Audience:         optionalString(identity.Audience),
+			JWKS:             optionalString(identity.JWKS),
+			PublicKeys:       publicKeys,
+			ReplayProtection: types.BoolValue(identity.ReplayProtection),
 		})
 	}
 

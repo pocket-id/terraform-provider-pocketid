@@ -1,5 +1,7 @@
 package client
 
+import "encoding/json"
+
 // ProblemDetails is the RFC 9457 body Pocket ID describes an error with
 type ProblemDetails struct {
 	Detail string `json:"detail"`
@@ -35,6 +37,15 @@ type OIDCClient struct {
 	Credentials                         OIDCClientCredentials `json:"credentials"`
 	AllowedUserGroups                   []UserGroup           `json:"allowedUserGroups,omitempty"`
 	HasDarkLogo                         bool                  `json:"hasDarkLogo,omitempty"`
+	Notes                               string                `json:"notes"`
+	BackchannelLogoutURL                string                `json:"backchannelLogoutURL"`
+	SkipConsent                         bool                  `json:"skipConsent"`
+	DeviceCodeEnabled                   bool                  `json:"deviceCodeEnabled"`
+	TokenSigningAlg                     string                `json:"tokenSigningAlg"`
+	AccessTokenDurationMinutes          int64                 `json:"accessTokenDurationMinutes"`
+	RefreshTokenDurationMinutes         int64                 `json:"refreshTokenDurationMinutes"`
+	ClaimMappingPolicyID                string                `json:"claimMappingPolicyId"`
+	Disabled                            bool                  `json:"disabled"`
 
 	// Secret Pocket ID generates on create when autoCreateClientSecret is
 	// enabled. Only present in the create response.
@@ -48,10 +59,12 @@ type OIDCClientCredentials struct {
 
 // OIDCClientFederatedIdentity represents a federated identity configuration
 type OIDCClientFederatedIdentity struct {
-	Issuer   string `json:"issuer"`
-	Subject  string `json:"subject,omitempty"`
-	Audience string `json:"audience,omitempty"`
-	JWKS     string `json:"jwks,omitempty"`
+	Issuer           string            `json:"issuer"`
+	Subject          string            `json:"subject,omitempty"`
+	Audience         string            `json:"audience,omitempty"`
+	JWKS             string            `json:"jwks,omitempty"`
+	PublicKeys       []json.RawMessage `json:"publicKeys,omitempty"`
+	ReplayProtection bool              `json:"replayProtection"`
 }
 
 // OIDCClientCreateRequest represents a request to create or update an OIDC client
@@ -70,12 +83,25 @@ type OIDCClientCreateRequest struct {
 
 	LogoURL     *string `json:"logoUrl,omitempty"`
 	DarkLogoURL *string `json:"darkLogoUrl,omitempty"`
+
+	// A nil setting is left out of the request, so Pocket ID applies its default on create and keeps the current value on update
+	Notes                       *string `json:"notes,omitempty"`
+	BackchannelLogoutURL        *string `json:"backchannelLogoutURL,omitempty"`
+	SkipConsent                 *bool   `json:"skipConsent,omitempty"`
+	DeviceCodeEnabled           *bool   `json:"deviceCodeEnabled,omitempty"`
+	TokenSigningAlg             *string `json:"tokenSigningAlg,omitempty"`
+	AccessTokenDurationMinutes  *int64  `json:"accessTokenDurationMinutes,omitempty"`
+	RefreshTokenDurationMinutes *int64  `json:"refreshTokenDurationMinutes,omitempty"`
+	ClaimMappingPolicyID        *string `json:"claimMappingPolicyId,omitempty"`
+	Disabled                    *bool   `json:"disabled,omitempty"`
 }
 
 // ClientSecretRequest represents an optional request body for setting a custom
 // client secret. If Secret is empty, the API generates a random secret instead.
 type ClientSecretRequest struct {
 	Secret string `json:"secret,omitempty"`
+	// ExpiresAt is an RFC 3339 timestamp, and a secret without one never expires
+	ExpiresAt *string `json:"expiresAt,omitempty"`
 }
 
 // ClientSecretResponse represents the response when generating a client secret.
@@ -87,10 +113,11 @@ type ClientSecretResponse struct {
 // ClientSecret describes an OIDC client secret without its value, as returned
 // by GET /api/admin/clients/{id}/secrets.
 type ClientSecret struct {
-	ID        string `json:"id"`
-	Prefix    string `json:"prefix"`
-	CreatedAt string `json:"createdAt"`
-	IsActive  bool   `json:"isActive"`
+	ID        string  `json:"id"`
+	Prefix    string  `json:"prefix"`
+	CreatedAt string  `json:"createdAt"`
+	ExpiresAt *string `json:"expiresAt"`
+	IsActive  bool    `json:"isActive"`
 }
 
 // UpdateAllowedUserGroupsRequest represents a request to update allowed user groups for a client

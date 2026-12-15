@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -456,10 +457,13 @@ func TestAccResourceClient_federatedIdentities(t *testing.T) {
 				Config: testAccResourceClientConfig_federatedIdentities("fed-client"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(resourceName, "name", "fed-client"),
-					resource.TestCheckResourceAttr(resourceName, "federated_identities.#", "1"),
+					resource.TestCheckResourceAttr(resourceName, "federated_identities.#", "2"),
 					resource.TestCheckResourceAttr(resourceName, "federated_identities.0.issuer", "https://issuer.example.com"),
 					resource.TestCheckResourceAttr(resourceName, "federated_identities.0.subject", "subject-1"),
 					resource.TestCheckResourceAttr(resourceName, "federated_identities.0.audience", "audience-1"),
+					resource.TestCheckResourceAttr(resourceName, "federated_identities.0.replay_protection", "false"),
+					resource.TestCheckResourceAttr(resourceName, "federated_identities.1.public_keys.#", "1"),
+					resource.TestCheckResourceAttr(resourceName, "federated_identities.1.replay_protection", "true"),
 				),
 			},
 		},
@@ -477,6 +481,14 @@ resource "pocketid_client" "test" {
       issuer   = "https://issuer.example.com"
       subject  = "subject-1"
       audience = "audience-1"
+    },
+    {
+      issuer            = "https://keys.example.com"
+      replay_protection = true
+      # Pocket ID returns the properties of a key in another order, which must not show up as a change
+      public_keys = [
+        "{\"kty\":\"EC\",\"use\":\"sig\",\"crv\":\"P-256\",\"kid\":\"key-1\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}",
+      ]
     },
   ]
 }
@@ -983,6 +995,247 @@ func TestAccResourceClient_logoURLRejected(t *testing.T) {
 				PlanOnly: true,
 				// A new resource always has a pending create.
 				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+// testAccResourceClientConfig_settings renders a client with the given optional settings, one attribute per line
+func testAccResourceClientConfig_settings(name, settings string) string {
+	return testAccProviderConfig() + fmt.Sprintf(`
+resource "pocketid_client" "test" {
+  name          = %[1]q
+  callback_urls = ["https://example.com/callback"]
+%[2]s}
+`, name, settings)
+}
+
+// TestAccResourceClient_settings walks the optional settings through their lifecycle: set on create, import, removal from the configuration, and change
+func TestAccResourceClient_settings(t *testing.T) {
+	resourceName := "pocketid_client.test"
+
+	// The policy is created before the test case runs, which is what skips the test without TF_ACC
+	if os.Getenv(resource.EnvTfAcc) == "" {
+		t.Skip("acceptance tests are skipped unless TF_ACC is set")
+	}
+	testAccPreCheck(t)
+
+	// A client can only reference a claim mapping policy that exists
+	var policy struct {
+		ID string `json:"id"`
+	}
+	if err := apiRequest("POST", "/api/admin/claim-mapping-policies", map[string]any{"name": "settings-test-policy"}, &policy); err != nil {
+		t.Fatalf("creating claim mapping policy: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := apiRequest("DELETE", "/api/admin/claim-mapping-policies/"+policy.ID, nil, nil); err != nil {
+			t.Errorf("deleting claim mapping policy: %v", err)
+		}
+	})
+
+	// Every setting differs from the value Pocket ID assigns, so a setting that was reset would be noticed
+	initial := resource.ComposeAggregateTestCheckFunc(
+		resource.TestCheckResourceAttr(resourceName, "notes", "Set by Terraform"),
+		resource.TestCheckResourceAttr(resourceName, "backchannel_logout_url", "https://example.com/backchannel-logout"),
+		resource.TestCheckResourceAttr(resourceName, "skip_consent", "true"),
+		resource.TestCheckResourceAttr(resourceName, "device_code_enabled", "false"),
+		resource.TestCheckResourceAttr(resourceName, "token_signing_alg", "ES256"),
+		resource.TestCheckResourceAttr(resourceName, "access_token_duration_minutes", "15"),
+		resource.TestCheckResourceAttr(resourceName, "refresh_token_duration_minutes", "1440"),
+		resource.TestCheckResourceAttr(resourceName, "claim_mapping_policy_id", policy.ID),
+		resource.TestCheckResourceAttr(resourceName, "disabled", "true"),
+	)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccResourceClientConfig_settings("settings-client", fmt.Sprintf(`
+  notes                          = "Set by Terraform"
+  backchannel_logout_url         = "https://example.com/backchannel-logout"
+  skip_consent                   = true
+  device_code_enabled            = false
+  token_signing_alg              = "ES256"
+  access_token_duration_minutes  = 15
+  refresh_token_duration_minutes = 1440
+  claim_mapping_policy_id        = %q
+  disabled                       = true
+`, policy.ID)),
+				Check: initial,
+			},
+			{
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"client_secret", "client_secret_id"},
+			},
+			// A setting that is removed from the configuration keeps its value, even when another attribute is updated
+			{
+				Config: testAccResourceClientConfig_settings("settings-client-renamed", ""),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					initial,
+					func(s *terraform.State) error {
+						return checkUnmanagedFieldsPreserved("/api/admin/clients/"+s.RootModule().Resources[resourceName].Primary.ID, map[string]any{
+							"notes":                "Set by Terraform",
+							"skipConsent":          true,
+							"deviceCodeEnabled":    false,
+							"tokenSigningAlg":      "ES256",
+							"claimMappingPolicyId": policy.ID,
+							"disabled":             true,
+						})
+					},
+				),
+			},
+			{
+				Config: testAccResourceClientConfig_settings("settings-client-renamed", `
+  notes                          = "Changed"
+  backchannel_logout_url         = ""
+  skip_consent                   = false
+  device_code_enabled            = true
+  token_signing_alg              = ""
+  access_token_duration_minutes  = 30
+  refresh_token_duration_minutes = 2880
+  claim_mapping_policy_id        = ""
+  disabled                       = false
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "notes", "Changed"),
+					resource.TestCheckResourceAttr(resourceName, "backchannel_logout_url", ""),
+					resource.TestCheckResourceAttr(resourceName, "skip_consent", "false"),
+					resource.TestCheckResourceAttr(resourceName, "device_code_enabled", "true"),
+					resource.TestCheckResourceAttr(resourceName, "token_signing_alg", ""),
+					resource.TestCheckResourceAttr(resourceName, "access_token_duration_minutes", "30"),
+					resource.TestCheckResourceAttr(resourceName, "refresh_token_duration_minutes", "2880"),
+					resource.TestCheckResourceAttr(resourceName, "claim_mapping_policy_id", ""),
+					resource.TestCheckResourceAttr(resourceName, "disabled", "false"),
+				),
+			},
+		},
+	})
+}
+
+// TestAccResourceClient_defaultSettings checks that a client created without the optional settings reports the values Pocket ID assigns
+func TestAccResourceClient_defaultSettings(t *testing.T) {
+	resourceName := "pocketid_client.test"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccResourceClientConfig_settings("default-settings-client", ""),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "notes", ""),
+					resource.TestCheckResourceAttr(resourceName, "skip_consent", "false"),
+					resource.TestCheckResourceAttr(resourceName, "device_code_enabled", "true"),
+					resource.TestCheckResourceAttr(resourceName, "access_token_duration_minutes", "60"),
+					resource.TestCheckResourceAttr(resourceName, "disabled", "false"),
+				),
+			},
+		},
+	})
+}
+
+// TestAccResourceClient_secretExpiry checks that changing client_secret_expires_at replaces the secret, because the expiry of an existing secret can't be changed
+func TestAccResourceClient_secretExpiry(t *testing.T) {
+	resourceName := "pocketid_client.test"
+	customSecret := "expiring-secret-0123456789abcdef"
+
+	var clientID, secretID, secret string
+	capture := resource.ComposeAggregateTestCheckFunc(
+		resource.TestCheckResourceAttrWith(resourceName, "id", func(v string) error {
+			clientID = v
+			return nil
+		}),
+		resource.TestCheckResourceAttrWith(resourceName, "client_secret_id", func(v string) error {
+			secretID = v
+			return nil
+		}),
+		resource.TestCheckResourceAttrWith(resourceName, "client_secret", func(v string) error {
+			secret = v
+			return nil
+		}),
+	)
+	// checkReplaced verifies the tracked secret was replaced by one with the given expiry, and that the previous one was revoked
+	checkReplaced := func(expiresAt string) resource.TestCheckFunc {
+		return func(s *terraform.State) error {
+			attrs := s.RootModule().Resources[resourceName].Primary.Attributes
+			if attrs["client_secret_id"] == secretID {
+				return errors.New("client_secret_id did not change")
+			}
+			if err := checkClientSecretAbsent(clientID, secretID); err != nil {
+				return err
+			}
+			return checkClientSecretExpiry(clientID, attrs["client_secret_id"], expiresAt)
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccResourceClientConfig_settings("expiry-client", `
+  client_secret_expires_at = "2090-01-01T00:00:00Z"
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					capture,
+					func(*terraform.State) error {
+						return checkClientSecretExpiry(clientID, secretID, "2090-01-01T00:00:00Z")
+					},
+				),
+			},
+			// An unrelated update keeps the secret
+			{
+				Config: testAccResourceClientConfig_settings("expiry-client-renamed", `
+  client_secret_expires_at = "2090-01-01T00:00:00Z"
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrPtr(resourceName, "client_secret_id", &secretID),
+					resource.TestCheckResourceAttrPtr(resourceName, "client_secret", &secret),
+				),
+			},
+			// A secret that Pocket ID generated is replaced by a newly generated one
+			{
+				Config: testAccResourceClientConfig_settings("expiry-client-renamed", `
+  client_secret_expires_at = "2091-01-01T00:00:00Z"
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkReplaced("2091-01-01T00:00:00Z"),
+					resource.TestCheckResourceAttrWith(resourceName, "client_secret", func(v string) error {
+						if v == secret {
+							return errors.New("client_secret did not change")
+						}
+						return nil
+					}),
+					capture,
+				),
+			},
+			// A configured secret keeps its value across a new expiry
+			{
+				Config: testAccResourceClientConfig_settings("expiry-client-renamed", fmt.Sprintf(`
+  client_secret            = %q
+  client_secret_expires_at = "2091-01-01T00:00:00Z"
+`, customSecret)),
+				Check: capture,
+			},
+			{
+				Config: testAccResourceClientConfig_settings("expiry-client-renamed", fmt.Sprintf(`
+  client_secret            = %q
+  client_secret_expires_at = "2092-01-01T00:00:00Z"
+`, customSecret)),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkReplaced("2092-01-01T00:00:00Z"),
+					resource.TestCheckResourceAttr(resourceName, "client_secret", customSecret),
+					capture,
+				),
+			},
+			// Removing the expiry replaces the secret with one that never expires
+			{
+				Config: testAccResourceClientConfig_settings("expiry-client-renamed", fmt.Sprintf(`
+  client_secret = %q
+`, customSecret)),
+				Check: checkReplaced(""),
 			},
 		},
 	})

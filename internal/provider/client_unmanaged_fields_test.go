@@ -12,11 +12,12 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"time"
 
 	"github.com/pocket-id/terraform-provider-pocketid/internal/client"
 )
 
-// unmanagedClientFields are client settings the provider doesn't expose, set to values other than their defaults
+// unmanagedClientFields are client settings that the test configurations leave unset, set to values other than their defaults
 var unmanagedClientFields = map[string]any{
 	"notes":                       "set-outside-terraform",
 	"skipConsent":                 true,
@@ -62,7 +63,7 @@ func apiRequest(method, path string, body, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// setUnmanagedFields sets, directly through the API, settings the provider does not expose as attributes
+// setUnmanagedFields sets, directly through the API, settings the configuration does not manage
 func setUnmanagedFields(path string, fields map[string]any) error {
 	return apiRequest(http.MethodPatch, path, fields, nil)
 }
@@ -101,6 +102,41 @@ func checkClientSecretCount(clientID string, want int) error {
 		return fmt.Errorf("expected %d client secret(s), got %d: %v", want, len(secrets), ids)
 	}
 	return nil
+}
+
+// checkClientSecretExpiry asserts when a specific secret expires, where an empty time means never
+func checkClientSecretExpiry(clientID, secretID, want string) error {
+	c, err := testClient()
+	if err != nil {
+		return err
+	}
+
+	secrets, err := c.ListClientSecrets(context.Background(), clientID)
+	if err != nil {
+		return err
+	}
+
+	for _, s := range secrets {
+		if s.ID != secretID {
+			continue
+		}
+		if s.ExpiresAt == nil {
+			if want != "" {
+				return fmt.Errorf("secret %s never expires, want %s", secretID, want)
+			}
+			return nil
+		}
+		got, err := time.Parse(time.RFC3339, *s.ExpiresAt)
+		if err != nil {
+			return err
+		}
+		wantTime, err := time.Parse(time.RFC3339, want)
+		if err != nil || !got.Equal(wantTime) {
+			return fmt.Errorf("secret %s expires at %s, want %q", secretID, got, want)
+		}
+		return nil
+	}
+	return fmt.Errorf("secret %s not found", secretID)
 }
 
 // checkClientSecretAbsent asserts a specific secret has been revoked.

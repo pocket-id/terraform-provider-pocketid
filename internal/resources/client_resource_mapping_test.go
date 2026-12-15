@@ -74,3 +74,38 @@ func TestLogoFlag(t *testing.T) {
 		})
 	}
 }
+
+// A setting that is not configured must stay out of the request even when its planned value is known from state
+// Sending it would overwrite a change made in Pocket ID after the plan was created
+func TestBuildCreateRequestSendsOnlyConfiguredSettings(t *testing.T) {
+	plan := clientResourceModel{
+		CallbackURLs: types.ListNull(types.StringType),
+		Notes:        types.StringValue("from state"),
+		SkipConsent:  types.BoolValue(true),
+		Disabled:     types.BoolValue(false),
+	}
+	config := clientResourceModel{
+		SkipConsent: types.BoolValue(true),
+	}
+
+	req := buildCreateRequestFromPlan(context.Background(), &plan, &config)
+
+	assert.Nil(t, req.Notes)
+	assert.Nil(t, req.Disabled)
+	if assert.NotNil(t, req.SkipConsent) {
+		assert.True(t, *req.SkipConsent)
+	}
+}
+
+// A setting changed in Pocket ID between plan and apply must not replace its planned value, which Terraform would report as an inconsistent result
+func TestResolveClientSettingsKeepsPlannedValues(t *testing.T) {
+	plan := clientResourceModel{
+		Disabled: types.BoolValue(false),
+		Notes:    types.StringUnknown(),
+	}
+
+	resolveClientSettings(&plan, &client.OIDCClient{Disabled: true, Notes: "reported"})
+
+	assert.Equal(t, types.BoolValue(false), plan.Disabled)
+	assert.Equal(t, types.StringValue("reported"), plan.Notes)
+}
