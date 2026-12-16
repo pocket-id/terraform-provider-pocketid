@@ -117,6 +117,17 @@ var mappings = map[string]mapping{
 			"DELETE /api/admin/scim/service-provider/{id}",
 		},
 	},
+	"data.pocketid_api": {
+		// The data source searches the list for an API that is known by its URI, which returns the same properties
+		routes: []string{"GET /api/admin/apis/{id}"},
+		// The key of a permission is its key in the map of permissions, and nothing takes a permission by its id
+		unsupported: []string{"permissions.key", "permissions.id"},
+	},
+	"data.pocketid_apis": {
+		routes:      []string{"GET /api/admin/apis"},
+		renamed:     map[string]string{"data": "apis"},
+		unsupported: []string{"pagination", "data.permissions.key", "data.permissions.id"},
+	},
 	"data.pocketid_application_config": {
 		// Pocket ID returns the settings as a list of key and value pairs, so their names come from the update instead
 		routes: []string{"GET /api/admin/application-configuration", "PATCH /api/admin/application-configuration"},

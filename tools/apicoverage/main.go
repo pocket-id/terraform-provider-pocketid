@@ -109,6 +109,8 @@ func attributePaths(prefix string, t tftypes.Type) []string {
 		return attributePaths(prefix, t.ElementType)
 	case tftypes.Set:
 		return attributePaths(prefix, t.ElementType)
+	case tftypes.Map:
+		return attributePaths(prefix, t.ElementType)
 	default:
 		return []string{prefix}
 	}

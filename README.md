@@ -97,7 +97,7 @@ Users sign in with passkeys, so they register one themselves in Pocket ID, for e
 
 | Resources | Data sources |
 | --- | --- |
-| `pocketid_api` | |
+| `pocketid_api` | `pocketid_api`, `pocketid_apis` |
 | `pocketid_api_client_access` | |
 | `pocketid_application_config` | `pocketid_application_config` |
 | `pocketid_client` | `pocketid_client`, `pocketid_clients` |

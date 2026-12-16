@@ -234,6 +234,7 @@ type API struct {
 	Permissions           []APIPermission `json:"permissions"`
 	AllowCIMDClients      bool            `json:"allowCimdClients"`
 	AccessTokenSigningAlg string          `json:"accessTokenSigningAlg"`
+	CreatedAt             string          `json:"createdAt"`
 }
 
 // APIPermission represents a permission of an API, whose key is the scope clients request

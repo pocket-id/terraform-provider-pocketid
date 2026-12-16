@@ -882,6 +882,11 @@ func (c *Client) GetAPI(ctx context.Context, id string) (*API, error) {
 	return c.apiRequest(ctx, http.MethodGet, "/api/admin/apis/"+id, nil)
 }
 
+// ListAPIs retrieves all APIs, including the API of Pocket ID itself
+func (c *Client) ListAPIs(ctx context.Context) (*PaginatedResponse[API], error) {
+	return listAllPages[API](ctx, c, "/api/admin/apis")
+}
+
 // UpdateAPI updates an existing API
 func (c *Client) UpdateAPI(ctx context.Context, id string, req *APIUpdateRequest) (*API, error) {
 	return c.apiRequest(ctx, http.MethodPatch, "/api/admin/apis/"+id, req)
