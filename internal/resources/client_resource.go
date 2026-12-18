@@ -34,6 +34,7 @@ var (
 	_ resource.ResourceWithConfigure      = &clientResource{}
 	_ resource.ResourceWithImportState    = &clientResource{}
 	_ resource.ResourceWithValidateConfig = &clientResource{}
+	_ resource.ResourceWithModifyPlan     = &clientResource{}
 )
 
 // NewClientResource is a helper function to simplify the provider implementation.
@@ -77,13 +78,27 @@ func (m clientSecretPlanModifier) PlanModifyString(ctx context.Context, req plan
 
 // replacesClientSecret reports whether an update gives the client a new secret
 // The value and the expiry of a secret are fixed once it is created, so changing either of them needs a new secret, and so does a public client that becomes confidential
+// A write-only secret is not stored, so its value can't be compared: changing client_secret_wo_version is what replaces it
 func replacesClientSecret(config, plan, state *clientResourceModel) bool {
 	if plan.IsPublic.ValueBool() {
 		return false
 	}
 	secretChanged := !config.ClientSecret.IsNull() && !config.ClientSecret.Equal(state.ClientSecret)
+	woVersionChanged := !config.ClientSecretWO.IsNull() && !config.ClientSecretWOVersion.Equal(state.ClientSecretWOVersion)
 	expiryChanged := !config.ClientSecretExpiresAt.Equal(state.ClientSecretExpiresAt)
-	return secretChanged || expiryChanged || state.IsPublic.ValueBool()
+	return secretChanged || woVersionChanged || expiryChanged || state.IsPublic.ValueBool()
+}
+
+// configuredClientSecret returns the secret to send when creating or replacing one, from client_secret_wo or client_secret
+// It is empty when neither is set, which asks Pocket ID to generate the secret
+func configuredClientSecret(config *clientResourceModel) string {
+	if !config.ClientSecretWO.IsNull() && !config.ClientSecretWO.IsUnknown() {
+		return config.ClientSecretWO.ValueString()
+	}
+	if !config.ClientSecret.IsNull() && !config.ClientSecret.IsUnknown() {
+		return config.ClientSecret.ValueString()
+	}
+	return ""
 }
 
 // clientResourceModel maps the resource schema data.
@@ -107,6 +122,8 @@ type clientResourceModel struct {
 	ClientSecret                        types.String `tfsdk:"client_secret"`
 	ClientSecretID                      types.String `tfsdk:"client_secret_id"`
 	ClientSecretExpiresAt               types.String `tfsdk:"client_secret_expires_at"`
+	ClientSecretWO                      types.String `tfsdk:"client_secret_wo"`
+	ClientSecretWOVersion               types.Int64  `tfsdk:"client_secret_wo_version"`
 	Notes                               types.String `tfsdk:"notes"`
 	BackchannelLogoutURL                types.String `tfsdk:"backchannel_logout_url"`
 	SkipConsent                         types.Bool   `tfsdk:"skip_consent"`
@@ -188,6 +205,30 @@ func (r *clientResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				},
 				PlanModifiers: []planmodifier.String{
 					clientSecretPlanModifier{},
+				},
+			},
+			"client_secret_wo": schema.StringAttribute{
+				Description: "Write-only client secret for non-public clients. The value is sent to Pocket ID but " +
+					"never stored in the plan or state. Requires Terraform 1.11 or later. Change " +
+					"client_secret_wo_version to replace it. It must have at least a length of 16 and consist " +
+					"only of printable ASCII characters. Conflicts with client_secret.",
+				Optional:  true,
+				Sensitive: true,
+				WriteOnly: true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(16), // Matches the API binding (min=16)
+					stringvalidator.RegexMatches(
+						regexp.MustCompile(`^[\x20-\x7E]+$`),
+						"Client secret must contain only printable ASCII characters",
+					),
+				},
+			},
+			"client_secret_wo_version": schema.Int64Attribute{
+				Description: "Version of client_secret_wo. Because a write-only value is not stored, " +
+					"changing this number is the only way to replace the secret with a new value. Requires client_secret_wo.",
+				Optional: true,
+				Validators: []validator.Int64{
+					int64validator.AtLeast(0),
 				},
 			},
 			"client_secret_id": schema.StringAttribute{
@@ -456,6 +497,46 @@ func (r *clientResource) ValidateConfig(ctx context.Context, req resource.Valida
 			"client_secret_expires_at can only be set for confidential clients. Set is_public = false to use a client secret.",
 		)
 	}
+
+	if config.IsPublic.ValueBool() && !config.ClientSecretWO.IsNull() && !config.ClientSecretWO.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("client_secret_wo"),
+			"Invalid client secret configuration",
+			"client_secret_wo can only be set for confidential clients. Set is_public = false to use a custom client secret.",
+		)
+	}
+
+	if !config.ClientSecretWO.IsNull() && !config.ClientSecret.IsNull() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("client_secret_wo"),
+			"Conflicting client secret configuration",
+			"client_secret_wo cannot be set together with client_secret.",
+		)
+	}
+
+	if !config.ClientSecretWOVersion.IsNull() && config.ClientSecretWO.IsNull() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("client_secret_wo_version"),
+			"Invalid client secret configuration",
+			"client_secret_wo_version requires client_secret_wo to be set.",
+		)
+	}
+}
+
+// ModifyPlan plans client_secret as null when client_secret_wo supplies the secret, which is never stored
+// Without this the attribute would be "known after apply" when creating the client or replacing its secret
+func (r *clientResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var woSecret types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("client_secret_wo"), &woSecret)...)
+	if resp.Diagnostics.HasError() || woSecret.IsNull() {
+		return
+	}
+
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("client_secret"), types.StringNull())...)
 }
 
 // Create creates the resource and sets the initial Terraform state.
@@ -524,12 +605,8 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 
 	// Generate client secret for non-public clients
 	if !plan.IsPublic.ValueBool() {
-		var customSecret string
-		if !plan.ClientSecret.IsNull() && !plan.ClientSecret.IsUnknown() {
-			customSecret = plan.ClientSecret.ValueString()
-		}
 		tflog.Debug(ctx, "Generating client secret for non-public client")
-		secret, err := r.client.GenerateClientSecret(ctx, clientResp.ID, customSecret, plan.ClientSecretExpiresAt.ValueStringPointer())
+		secret, err := r.client.GenerateClientSecret(ctx, clientResp.ID, configuredClientSecret(&config), plan.ClientSecretExpiresAt.ValueStringPointer())
 		if err != nil {
 			// Try to clean up the created client
 			_ = r.client.DeleteClient(ctx, clientResp.ID)
@@ -552,6 +629,10 @@ func (r *clientResource) Create(ctx context.Context, req resource.CreateRequest,
 			}
 		}
 		plan.ClientSecret = types.StringValue(secret.Secret)
+		if !config.ClientSecretWO.IsNull() {
+			// The write-only value must never reach state
+			plan.ClientSecret = types.StringNull()
+		}
 		plan.ClientSecretID = types.StringValue(secret.ID)
 	} else {
 		plan.ClientSecret = types.StringNull()
@@ -829,7 +910,7 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 			"id": plan.ID.ValueString(),
 		})
 		// Pocket ID generates the secret when none is configured, which is requested with an empty value
-		secret, err := r.client.GenerateClientSecret(ctx, plan.ID.ValueString(), config.ClientSecret.ValueString(), config.ClientSecretExpiresAt.ValueStringPointer())
+		secret, err := r.client.GenerateClientSecret(ctx, plan.ID.ValueString(), configuredClientSecret(&config), config.ClientSecretExpiresAt.ValueStringPointer())
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Error updating client secret",
@@ -861,6 +942,10 @@ func (r *clientResource) Update(ctx context.Context, req resource.UpdateRequest,
 	} else {
 		plan.ClientSecret = state.ClientSecret
 		plan.ClientSecretID = state.ClientSecretID
+	}
+	if !config.ClientSecretWO.IsNull() {
+		// The write-only value must never reach state, nor a secret stored before switching to it
+		plan.ClientSecret = types.StringNull()
 	}
 
 	// Set the state

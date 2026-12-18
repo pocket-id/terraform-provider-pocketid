@@ -237,6 +237,8 @@ output "spa_client_id" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `access_token_duration_minutes` (Number) Lifetime of the access tokens issued to this client, in minutes.
 - `allowed_user_groups` (Set of String) Set of user group IDs that are allowed to use this client. If empty, all users can use this client.
 - `backchannel_logout_url` (String) URL Pocket ID sends a logout token to when a user loses access to the client (OpenID Connect Back-Channel Logout). Public clients need an HTTPS URL.
@@ -244,6 +246,8 @@ output "spa_client_id" {
 - `client_id` (String) The client ID to use for the OIDC client. If not set, one will be generated. Must be between 2 and 128 characters.
 - `client_secret` (String, Sensitive) The client secret for non-public clients. Only available during resource creation for non-public clients.When specified, it must have at least a length of 16 and consist only of printable ASCII characters.It is recommended to leave this empty and let Pocket ID automatically generate a secret.
 - `client_secret_expires_at` (String) RFC 3339 timestamp after which the client secret stops working, for example 2027-01-01T00:00:00Z. When not set, the secret never expires. The expiry of a secret can't be changed, so changing this attribute replaces the secret, and one that Pocket ID generated gets a new value.
+- `client_secret_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only client secret for non-public clients. The value is sent to Pocket ID but never stored in the plan or state. Requires Terraform 1.11 or later. Change client_secret_wo_version to replace it. It must have at least a length of 16 and consist only of printable ASCII characters. Conflicts with client_secret.
+- `client_secret_wo_version` (Number) Version of client_secret_wo. Because a write-only value is not stored, changing this number is the only way to replace the secret with a new value. Requires client_secret_wo.
 - `dark_logo_url` (String) URL of the client's dark-mode logo, downloaded by Pocket ID. When not set, a logo added outside Terraform is left untouched; removing a URL that Terraform set deletes the logo.
 - `device_code_enabled` (Boolean) Whether this client may use the device authorization grant, which lets TVs and command-line tools sign in with a code.
 - `disabled` (Boolean) Whether the client is disabled. Nobody can sign in to a disabled client, while its settings, groups and secrets are kept.
