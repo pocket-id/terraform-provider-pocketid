@@ -22,7 +22,7 @@ provider "pocketid" {
 }
 ```
 
-The provider also reads `POCKETID_BASE_URL` and `POCKETID_API_TOKEN` from the environment.
+The provider also reads `POCKETID_BASE_URL` and `POCKETID_API_TOKEN` from the environment, or `POCKETID_ACCESS_TOKEN` to authenticate with an OAuth access token instead of an API key.
 
 ### API key
 

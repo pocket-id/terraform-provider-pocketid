@@ -24,7 +24,7 @@ terraform {
 # Configure the Pocket ID Provider
 provider "pocketid" {
   # The base URL of your Pocket ID instance
-  base_url = "https://pocket-id.example.com"
+  base_url = "https://id.example.com"
 
   # API token for authentication
   # This can also be set via the POCKETID_API_TOKEN environment variable
@@ -60,5 +60,25 @@ The API key needs the scopes for what you manage:
 | `users:login-codes` | One-time access tokens |
 
 Creating or changing an admin user, and the settings that grant admin access, also need `admin-access:write`.
+
+## Access token
+
+Instead of an API key, the provider can send an OAuth access token for the API of Pocket ID.
+Set it with `access_token` or the `POCKETID_ACCESS_TOKEN` environment variable.
+
+A confidential client gets a token for itself with the client credentials grant and the API of Pocket ID as `resource`:
+
+```shell
+curl https://id.example.com/api/oidc/token \
+  -d grant_type=client_credentials \
+  -d client_id="$CLIENT_ID" \
+  -d client_secret="$CLIENT_SECRET" \
+  -d resource=https://id.example.com/api
+```
+
+Grant the client access with `pocketid_api_client_access` and the API ID `00000000-0000-0000-0000-000000000000`, using the scopes in the table above as `client_permissions`.
+
+The provider doesn't refresh the token, so it has to stay valid for the whole run.
+Changing the access of the client that Terraform authenticates as revokes its tokens, so the rest of that run fails with `401`.
 
 {{ .SchemaMarkdown | trimspace }}

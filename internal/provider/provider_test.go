@@ -28,8 +28,8 @@ func testAccPreCheck(t *testing.T) {
 		t.Fatal("POCKETID_BASE_URL must be set for acceptance tests")
 	}
 
-	if v := os.Getenv("POCKETID_API_TOKEN"); v == "" {
-		t.Fatal("POCKETID_API_TOKEN must be set for acceptance tests")
+	if os.Getenv("POCKETID_API_TOKEN") == "" && os.Getenv("POCKETID_ACCESS_TOKEN") == "" {
+		t.Fatal("POCKETID_API_TOKEN or POCKETID_ACCESS_TOKEN must be set for acceptance tests")
 	}
 }
 

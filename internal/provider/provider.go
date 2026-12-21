@@ -4,11 +4,13 @@ import (
 	"context"
 	"os"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
@@ -43,6 +45,7 @@ type pocketIDProvider struct {
 type pocketIDProviderModel struct {
 	BaseURL       types.String `tfsdk:"base_url"`
 	APIToken      types.String `tfsdk:"api_token"`
+	AccessToken   types.String `tfsdk:"access_token"`
 	SkipTLSVerify types.Bool   `tfsdk:"skip_tls_verify"`
 	Timeout       types.Int64  `tfsdk:"timeout"`
 }
@@ -63,9 +66,18 @@ func (p *pocketIDProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 				Optional:    true,
 			},
 			"api_token": schema.StringAttribute{
-				Description: "API token for authentication. Can also be set via POCKETID_API_TOKEN environment variable.",
+				Description: "API token for authentication. Can also be set via POCKETID_API_TOKEN environment variable. Conflicts with access_token.",
 				Optional:    true,
 				Sensitive:   true,
+			},
+			"access_token": schema.StringAttribute{
+				Description: "OAuth access token for the API of Pocket ID, sent as a Bearer token instead of an API key. " +
+					"Can also be set via POCKETID_ACCESS_TOKEN environment variable. Conflicts with api_token.",
+				Optional:  true,
+				Sensitive: true,
+				Validators: []validator.String{
+					stringvalidator.ConflictsWith(path.MatchRoot("api_token")),
+				},
 			},
 			"skip_tls_verify": schema.BoolAttribute{
 				Description: "Skip TLS certificate verification. Default is false. Only use this for development/testing.",
@@ -111,6 +123,15 @@ func (p *pocketIDProvider) Configure(ctx context.Context, req provider.Configure
 		)
 	}
 
+	if config.AccessToken.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("access_token"),
+			"Unknown Pocket ID Access Token",
+			"The provider cannot create the Pocket ID client as there is an unknown configuration value for the Pocket ID access token. "+
+				"Either target apply the source of the value first, set the value statically in the configuration, or use the POCKETID_ACCESS_TOKEN environment variable.",
+		)
+	}
+
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -118,14 +139,17 @@ func (p *pocketIDProvider) Configure(ctx context.Context, req provider.Configure
 	// Default values to environment variables, but override
 	// with Terraform configuration value if set.
 	baseURL := os.Getenv("POCKETID_BASE_URL")
-	apiToken := os.Getenv("POCKETID_API_TOKEN")
 
 	if !config.BaseURL.IsNull() {
 		baseURL = config.BaseURL.ValueString()
 	}
 
-	if !config.APIToken.IsNull() {
-		apiToken = config.APIToken.ValueString()
+	// Only use the credentials from the environment when the configuration sets none, so an exported credential never conflicts with the configured one
+	apiToken := config.APIToken.ValueString()
+	accessToken := config.AccessToken.ValueString()
+	if config.APIToken.IsNull() && config.AccessToken.IsNull() {
+		apiToken = os.Getenv("POCKETID_API_TOKEN")
+		accessToken = os.Getenv("POCKETID_ACCESS_TOKEN")
 	}
 
 	// If any of the expected configurations are missing, return
@@ -140,13 +164,22 @@ func (p *pocketIDProvider) Configure(ctx context.Context, req provider.Configure
 		)
 	}
 
-	if apiToken == "" {
+	switch {
+	case apiToken == "" && accessToken == "":
 		resp.Diagnostics.AddAttributeError(
 			path.Root("api_token"),
-			"Missing Pocket ID API Token",
-			"The provider cannot create the Pocket ID client as there is a missing or empty value for the Pocket ID API token. "+
-				"Set the api_token value in the configuration or use the POCKETID_API_TOKEN environment variable. "+
-				"If either is already set, ensure the value is not empty.",
+			"Missing Pocket ID Credentials",
+			"The provider cannot create the Pocket ID client as there is a missing or empty value for both the Pocket ID API token and the access token. "+
+				"Set api_token in the configuration or the POCKETID_API_TOKEN environment variable, "+
+				"or set access_token in the configuration or the POCKETID_ACCESS_TOKEN environment variable instead. "+
+				"If any of these is already set, ensure the value is not empty.",
+		)
+	case apiToken != "" && accessToken != "":
+		resp.Diagnostics.AddAttributeError(
+			path.Root("access_token"),
+			"Conflicting Pocket ID Credentials",
+			"The provider was given both an API token and an access token. "+
+				"Set either api_token (or POCKETID_API_TOKEN) or access_token (or POCKETID_ACCESS_TOKEN), not both.",
 		)
 	}
 
@@ -173,7 +206,13 @@ func (p *pocketIDProvider) Configure(ctx context.Context, req provider.Configure
 	tflog.Debug(ctx, "Creating Pocket ID client")
 
 	// Create a new Pocket ID client using the configuration values
-	client, err := client.NewClient(baseURL, apiToken, skipTLSVerify, timeout)
+	var pocketIDClient *client.Client
+	var err error
+	if accessToken != "" {
+		pocketIDClient, err = client.NewClientWithAccessToken(baseURL, accessToken, skipTLSVerify, timeout)
+	} else {
+		pocketIDClient, err = client.NewClient(baseURL, apiToken, skipTLSVerify, timeout)
+	}
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to Create Pocket ID Client",
@@ -186,8 +225,8 @@ func (p *pocketIDProvider) Configure(ctx context.Context, req provider.Configure
 
 	// Make the Pocket ID client available during DataSource and Resource
 	// type Configure methods.
-	resp.DataSourceData = client
-	resp.ResourceData = client
+	resp.DataSourceData = pocketIDClient
+	resp.ResourceData = pocketIDClient
 
 	tflog.Info(ctx, "Configured Pocket ID client", map[string]any{"success": true})
 }

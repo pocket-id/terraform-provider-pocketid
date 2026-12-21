@@ -23,9 +23,10 @@ const contentTypeJSON = "application/json"
 
 // Client represents a Pocket ID API client
 type Client struct {
-	baseURL    string
-	apiToken   string
-	httpClient *http.Client
+	baseURL     string
+	apiToken    string
+	accessToken string
+	httpClient  *http.Client
 }
 
 // RateLimitError represents a 429 rate limit error with optional Retry-After information
@@ -42,13 +43,36 @@ func (e *RateLimitError) Error() string {
 	return fmt.Sprintf("HTTP %d: %s", e.StatusCode, e.Message)
 }
 
-// NewClient creates a new Pocket ID API client
+// NewClient creates a new Pocket ID API client that authenticates with an API key
 func NewClient(baseURL, apiToken string, skipTLSVerify bool, timeout int64) (*Client, error) {
-	if baseURL == "" {
-		return nil, errors.New("base URL is required")
-	}
 	if apiToken == "" {
 		return nil, errors.New("API token is required")
+	}
+	c, err := newClient(baseURL, skipTLSVerify, timeout)
+	if err != nil {
+		return nil, err
+	}
+	c.apiToken = apiToken
+	return c, nil
+}
+
+// NewClientWithAccessToken creates a new Pocket ID API client that authenticates with an OAuth access token for the API of Pocket ID
+// Such a token is typically one a client obtained for itself with the client credentials grant
+func NewClientWithAccessToken(baseURL, accessToken string, skipTLSVerify bool, timeout int64) (*Client, error) {
+	if accessToken == "" {
+		return nil, errors.New("access token is required")
+	}
+	c, err := newClient(baseURL, skipTLSVerify, timeout)
+	if err != nil {
+		return nil, err
+	}
+	c.accessToken = accessToken
+	return c, nil
+}
+
+func newClient(baseURL string, skipTLSVerify bool, timeout int64) (*Client, error) {
+	if baseURL == "" {
+		return nil, errors.New("base URL is required")
 	}
 
 	// Configure HTTP client with TLS settings
@@ -62,8 +86,7 @@ func NewClient(baseURL, apiToken string, skipTLSVerify bool, timeout int64) (*Cl
 	}
 
 	return &Client{
-		baseURL:  baseURL,
-		apiToken: apiToken,
+		baseURL: baseURL,
 		httpClient: &http.Client{
 			Timeout:   time.Duration(timeout) * time.Second,
 			Transport: transport,
@@ -220,7 +243,14 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 	// Set headers
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Accept", contentTypeJSON)
-	req.Header.Set("X-API-KEY", c.apiToken) // Note: Using X-API-KEY header, not Authorization Bearer
+	// Send the access token as a Bearer token, or the API key in its own header
+	authHeader := "X-API-KEY"
+	if c.accessToken != "" {
+		authHeader = "Authorization"
+		req.Header.Set(authHeader, "Bearer "+c.accessToken)
+	} else {
+		req.Header.Set(authHeader, c.apiToken)
+	}
 
 	// Log request details (excluding sensitive headers)
 	tflog.Debug(ctx, "Pocket ID API Request", map[string]interface{}{
@@ -230,7 +260,7 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 		"headers": map[string]string{
 			"Content-Type": req.Header.Get("Content-Type"),
 			"Accept":       req.Header.Get("Accept"),
-			"X-API-KEY":    "[REDACTED]",
+			authHeader:     "[REDACTED]",
 		},
 	})
 

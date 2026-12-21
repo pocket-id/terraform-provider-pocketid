@@ -10,7 +10,7 @@ terraform {
 # Configure the Pocket ID Provider
 provider "pocketid" {
   # The base URL of your Pocket ID instance
-  base_url = "https://pocket-id.example.com"
+  base_url = "https://id.example.com"
 
   # API token for authentication
   # This can also be set via the POCKETID_API_TOKEN environment variable
