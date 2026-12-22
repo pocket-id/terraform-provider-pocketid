@@ -53,6 +53,7 @@ func NewClient(baseURL, apiToken string, skipTLSVerify bool, timeout int64) (*Cl
 
 	// Configure HTTP client with TLS settings
 	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
 		TLSClientConfig: &tls.Config{
 			// Allow users to skip TLS verification for development environments
 			// This is controlled by provider configuration and defaults to false
