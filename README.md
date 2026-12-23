@@ -36,6 +36,7 @@ The API key needs the scopes for what you manage:
 | `groups:read`, `groups:write` | Groups |
 | `clients:read`, `clients:write` | Clients and SCIM service providers |
 | `apis:read`, `apis:write` | APIs and the access of clients to them |
+| `claim-mapping-policies:read`, `claim-mapping-policies:write` | Claim mapping policies and custom scopes |
 | `config:read`, `config:write` | The application configuration |
 | `users:login-codes` | One-time access tokens |
 
@@ -100,7 +101,9 @@ Users sign in with passkeys, so they register one themselves in Pocket ID, for e
 | `pocketid_api` | `pocketid_api`, `pocketid_apis` |
 | `pocketid_api_client_access` | |
 | `pocketid_application_config` | `pocketid_application_config` |
+| `pocketid_claim_mapping_policy` | `pocketid_claim_mapping_policy`, `pocketid_claim_mapping_policies` |
 | `pocketid_client` | `pocketid_client`, `pocketid_clients` |
+| `pocketid_custom_scope` | `pocketid_custom_scopes` |
 | `pocketid_group` | `pocketid_group`, `pocketid_groups` |
 | `pocketid_ldap_sync` (deprecated) | |
 | `pocketid_one_time_access_token` | |

@@ -58,6 +58,7 @@ The API key needs the scopes for what you manage:
 | `users:read`, `users:write` | Users and their groups |
 | `groups:read`, `groups:write` | Groups |
 | `clients:read`, `clients:write` | Clients and SCIM service providers |
+| `claim-mapping-policies:read`, `claim-mapping-policies:write` | Claim mapping policies and custom scopes |
 | `config:read`, `config:write` | The application configuration |
 | `users:login-codes` | One-time access tokens |
 

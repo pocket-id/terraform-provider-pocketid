@@ -67,6 +67,16 @@ var mappings = map[string]mapping{
 		// The images are uploaded as files, so the API has no properties for them, and the write-only attributes are another way to set the passwords
 		providerOnly: []string{"id", "logo", "dark_logo", "email_logo", "background_image", "favicon", "default_profile_picture", "smtp_password_wo", "smtp_password_wo_version", "ldap_bind_password_wo", "ldap_bind_password_wo_version"},
 	},
+	"pocketid_claim_mapping_policy": {
+		routes: []string{
+			"POST /api/admin/claim-mapping-policies",
+			"PATCH /api/admin/claim-mapping-policies/{id}",
+			"DELETE /api/admin/claim-mapping-policies/{id}",
+		},
+		renamed: map[string]string{"claimMappings.scope": "claim_mappings.scopes"},
+		// The name of a claim is its key in the map of claim mappings, and Pocket ID ignores the other properties in a request, where they only exist because the type is shared with the response
+		unsupported: []string{"claimMappings.claimName", "id", "createdAt", "claimCount", "clientCount"},
+	},
 	"pocketid_client": {
 		routes: []string{
 			"POST /api/admin/clients",
@@ -94,6 +104,15 @@ var mappings = map[string]mapping{
 		unsupported: []string{"hasLogo", "hasDarkLogo", "credentials.secrets"},
 		// The write-only attributes are another way to set the secret
 		providerOnly: []string{"client_secret_wo", "client_secret_wo_version"},
+	},
+	"pocketid_custom_scope": {
+		routes: []string{
+			"POST /api/admin/custom-scopes",
+			"PATCH /api/admin/custom-scopes/{id}",
+			"DELETE /api/admin/custom-scopes/{id}",
+		},
+		// Pocket ID ignores these properties in a request, where they only exist because the type is shared with the response
+		unsupported: []string{"id", "createdAt", "policies"},
 	},
 	"pocketid_group": {
 		routes: []string{
@@ -140,6 +159,19 @@ var mappings = map[string]mapping{
 		unsupported:  []string{"key", "value", "type", "isPublic", "envOverride", "smtpPassword", "ldapBindPassword", "enabledFeatures"},
 		providerOnly: []string{"id"},
 	},
+	"data.pocketid_claim_mapping_policy": {
+		// The data source searches the list for a policy that is known by its name, then reads the policy itself for its claim mappings
+		routes:  []string{"GET /api/admin/claim-mapping-policies/{id}"},
+		renamed: map[string]string{"claimMappings.scope": "claim_mappings.scopes"},
+		// The name of a claim is its key in the map of claim mappings, and the counts only fill a tile of the admin UI
+		unsupported: []string{"claimMappings.claimName", "claimCount", "clientCount"},
+	},
+	"data.pocketid_claim_mapping_policies": {
+		routes:  []string{"GET /api/admin/claim-mapping-policies"},
+		renamed: map[string]string{"data": "claim_mapping_policies"},
+		// The counts only fill a tile of the admin UI
+		unsupported: []string{"pagination", "data.claimCount", "data.clientCount"},
+	},
 	"data.pocketid_client": {
 		routes: []string{"GET /api/admin/clients/{id}"},
 		renamed: map[string]string{
@@ -159,6 +191,11 @@ var mappings = map[string]mapping{
 			"data.credentials.federatedIdentities": "clients.federated_identities",
 		},
 		unsupported: []string{"pagination", "data.allowedUserGroups", "data.pkceSupported", "data.credentials.secrets"},
+	},
+	"data.pocketid_custom_scopes": {
+		routes:      []string{"GET /api/admin/custom-scopes"},
+		renamed:     map[string]string{"data": "custom_scopes"},
+		unsupported: []string{"pagination"},
 	},
 	"data.pocketid_group": {
 		// The data source finds the group in the list, then reads the group itself for the properties the list leaves out

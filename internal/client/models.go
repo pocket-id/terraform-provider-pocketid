@@ -285,3 +285,45 @@ type ClientAPIGrant struct {
 	API API `json:"api"`
 	APIClientGrant
 }
+
+// CustomScope represents a scope that an admin defined, which claim mappings can release claims with
+type CustomScope struct {
+	ID string `json:"id"`
+	CustomScopeRequest
+	// Policies holds the names of the claim mapping policies that release claims with the scope, and is only set in a list
+	Policies  []string `json:"policies"`
+	CreatedAt string   `json:"createdAt"`
+}
+
+// CustomScopeRequest represents a request to create or update a custom scope
+type CustomScopeRequest struct {
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Icon        string `json:"icon"`
+}
+
+// ClaimMappingPolicy represents a policy that decides which claims clients receive
+type ClaimMappingPolicy struct {
+	ID string `json:"id"`
+	ClaimMappingPolicyRequest
+	CreatedAt string `json:"createdAt"`
+}
+
+// ClaimMappingPolicyRequest represents a request to create or update a claim mapping policy
+type ClaimMappingPolicyRequest struct {
+	Name          string         `json:"name"`
+	IsDefault     bool           `json:"isDefault"`
+	ClaimMappings []ClaimMapping `json:"claimMappings"`
+}
+
+// ClaimMapping represents a claim of a policy, where its value comes from and where it is released
+type ClaimMapping struct {
+	ClaimName   string   `json:"claimName"`
+	SourceType  string   `json:"sourceType"`
+	SourceValue string   `json:"sourceValue"`
+	Scope       []string `json:"scope"`
+	AccessToken bool     `json:"accessToken"`
+	IDToken     bool     `json:"idToken"`
+	UserInfo    bool     `json:"userInfo"`
+}
