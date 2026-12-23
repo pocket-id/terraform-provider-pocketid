@@ -24,22 +24,32 @@ provider "pocketid" {
 
 The provider also reads `POCKETID_BASE_URL` and `POCKETID_API_TOKEN` from the environment.
 
+In CI, it can authenticate with the ID token of the job instead, so there's [no API key to store](https://registry.terraform.io/providers/pocket-id/pocketid/latest/docs#federated-credentials).
+
 ### API key
 
 Provider 3.x works with Pocket ID v3. Keep using provider 2.x with Pocket ID v2.
 
 The API key needs the scopes for what you manage:
 
-| Scopes | Manages |
+| To manage | Scopes |
 | --- | --- |
-| `users:read`, `users:write` | Users and their groups |
-| `groups:read`, `groups:write` | Groups |
-| `clients:read`, `clients:write` | Clients and SCIM service providers |
-| `apis:read`, `apis:write` | APIs and the access of clients to them |
-| `config:read`, `config:write` | The application configuration |
-| `users:login-codes` | One-time access tokens |
+| `pocketid_api`, `pocketid_api_client_access` | `apis:read`, `apis:write` |
+| `pocketid_application_config` | `config:read`, `config:write` |
+| `pocketid_client` | `clients:read`, `clients:write` |
+| `pocketid_group` | `groups:read`, `groups:write` |
+| `pocketid_ldap_sync` | `config:write` |
+| `pocketid_one_time_access_token` | `users:login-codes` |
+| `pocketid_scim_service_provider` | `clients:read`, `clients:write`, `users:read`, `groups:read` |
+| `pocketid_user` | `users:read`, `users:write` |
 
-Creating or changing an admin user, and the settings that grant admin access, also need `admin-access:write`.
+Data sources only need the `:read` scope.
+
+Some changes also need `admin-access:write`, because they can give someone admin access:
+
+- Admin users and their one-time access tokens
+- The LDAP and SMTP settings, `email_login_codes_for_admins` and `cimd_url_allowlist` of the application configuration
+- Clients with access to the API of Pocket ID itself, and that access
 
 ### Moving from `trozz/pocketid`
 
