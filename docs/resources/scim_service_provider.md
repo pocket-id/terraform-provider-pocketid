@@ -50,10 +50,14 @@ output "scim_service_provider_id" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `disabled` (Boolean) Whether synchronization to the SCIM endpoint is paused.
 - `skip_cert_verify` (Boolean) Whether to skip verifying the TLS certificate of the SCIM endpoint.
 - `skip_groups` (Boolean) Whether to sync only users and leave out groups, for a SCIM endpoint that only accepts users.
 - `token` (String, Sensitive) The bearer token used to authenticate against the SCIM endpoint. Pocket ID never returns it, so a token changed outside Terraform isn't detected, and an imported resource only gets one after the next apply.
+- `token_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only bearer token used to authenticate against the SCIM endpoint. The value is sent to Pocket ID but never stored in the plan or state. Requires Terraform 1.11 or later. Change token_wo_version to send a new value, which is otherwise only sent along with the next change of this resource. Removing it removes the token from Pocket ID. Conflicts with token.
+- `token_wo_version` (Number) Version of token_wo. Because a write-only value is not stored, Terraform doesn't notice a new value until this number changes. Required together with token_wo.
 
 ### Read-Only
 

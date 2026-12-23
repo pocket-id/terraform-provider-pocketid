@@ -64,8 +64,8 @@ var mappings = map[string]mapping{
 		},
 		// enabledFeatures only decides which pages the admin UI shows, and Pocket ID turns a feature back on while it's in use
 		unsupported: []string{"enabledFeatures"},
-		// The images are uploaded as files, so the API has no properties for them
-		providerOnly: []string{"id", "logo", "dark_logo", "email_logo", "background_image", "favicon", "default_profile_picture"},
+		// The images are uploaded as files, so the API has no properties for them, and the write-only attributes are another way to set the passwords
+		providerOnly: []string{"id", "logo", "dark_logo", "email_logo", "background_image", "favicon", "default_profile_picture", "smtp_password_wo", "smtp_password_wo_version", "ldap_bind_password_wo", "ldap_bind_password_wo_version"},
 	},
 	"pocketid_client": {
 		routes: []string{
@@ -92,6 +92,8 @@ var mappings = map[string]mapping{
 		},
 		// Pocket ID ignores these properties in a request, where they only exist because the type is shared with the response
 		unsupported: []string{"hasLogo", "hasDarkLogo", "credentials.secrets"},
+		// The write-only attributes are another way to set the secret
+		providerOnly: []string{"client_secret_wo", "client_secret_wo_version"},
 	},
 	"pocketid_group": {
 		routes: []string{
@@ -117,6 +119,8 @@ var mappings = map[string]mapping{
 			"PATCH /api/admin/scim/service-provider/{id}",
 			"DELETE /api/admin/scim/service-provider/{id}",
 		},
+		// The write-only attributes are another way to set the token
+		providerOnly: []string{"token_wo", "token_wo_version"},
 	},
 	"data.pocketid_api": {
 		// The data source searches the list for an API that is known by its URI, which returns the same properties

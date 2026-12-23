@@ -41,6 +41,8 @@ type scimServiceProviderResourceModel struct {
 	ClientID       types.String `tfsdk:"client_id"`
 	Endpoint       types.String `tfsdk:"endpoint"`
 	Token          types.String `tfsdk:"token"`
+	TokenWO        types.String `tfsdk:"token_wo"`
+	TokenWOVersion types.Int64  `tfsdk:"token_wo_version"`
 	SkipCertVerify types.Bool   `tfsdk:"skip_cert_verify"`
 	SkipGroups     types.Bool   `tfsdk:"skip_groups"`
 	Disabled       types.Bool   `tfsdk:"disabled"`
@@ -93,6 +95,14 @@ func (r *scimServiceProviderResource) Schema(_ context.Context, _ resource.Schem
 					stringvalidator.LengthAtLeast(1),
 				},
 			},
+			"token_wo": schema.StringAttribute{
+				Description: "Write-only bearer token used to authenticate against the SCIM endpoint. The value is sent to Pocket ID but never stored in the plan or state. Requires Terraform 1.11 or later. Change token_wo_version to send a new value, which is otherwise only sent along with the next change of this resource. Removing it removes the token from Pocket ID. Conflicts with token.",
+				Optional:    true,
+				Sensitive:   true,
+				WriteOnly:   true,
+				Validators:  append(writeOnlyValidators("token"), stringvalidator.LengthAtLeast(1)),
+			},
+			"token_wo_version": writeOnlyVersionAttribute("token"),
 			"skip_cert_verify": schema.BoolAttribute{
 				Description: "Whether to skip verifying the TLS certificate of the SCIM endpoint.",
 				Optional:    true,
@@ -150,7 +160,14 @@ func (r *scimServiceProviderResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
-	createReq := scimServiceProviderRequest(&plan)
+	// Write-only values are only available in the configuration
+	var config scimServiceProviderResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	createReq := scimServiceProviderRequest(&plan, config.TokenWO)
 
 	tflog.Debug(ctx, "Creating SCIM service provider", map[string]any{
 		"client_id": createReq.ClientID,
@@ -197,6 +214,11 @@ func (r *scimServiceProviderResource) Read(ctx context.Context, req resource.Rea
 
 	r.mapToState(&state, providerResp)
 
+	// Forget the version when Pocket ID has no token, so a write-only token removed outside Terraform is sent again
+	if !providerResp.HasToken {
+		state.TokenWOVersion = types.Int64Null()
+	}
+
 	diags = resp.State.Set(ctx, &state)
 	resp.Diagnostics.Append(diags...)
 }
@@ -217,8 +239,15 @@ func (r *scimServiceProviderResource) Update(ctx context.Context, req resource.U
 		return
 	}
 
+	// Write-only values are only available in the configuration
+	var config scimServiceProviderResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	// Always send the token, as Pocket ID keeps the stored one only when it's left out and needs it when the endpoint changes
-	updateReq := scimServiceProviderRequest(&plan)
+	updateReq := scimServiceProviderRequest(&plan, config.TokenWO)
 
 	tflog.Debug(ctx, "Updating SCIM service provider", map[string]any{
 		"id":        state.ID.ValueString(),
@@ -270,10 +299,16 @@ func (r *scimServiceProviderResource) ImportState(ctx context.Context, req resou
 }
 
 // scimServiceProviderRequest builds the request for the planned configuration, where an unset token removes the stored one
-func scimServiceProviderRequest(plan *scimServiceProviderResourceModel) *client.ScimServiceProviderCreateRequest {
+// The write-only token is passed separately because the plan never holds it
+func scimServiceProviderRequest(plan *scimServiceProviderResourceModel, tokenWO types.String) *client.ScimServiceProviderCreateRequest {
+	token := plan.Token
+	if !tokenWO.IsNull() {
+		token = tokenWO
+	}
+
 	return &client.ScimServiceProviderCreateRequest{
 		Endpoint:       plan.Endpoint.ValueString(),
-		Token:          plan.Token.ValueString(),
+		Token:          token.ValueString(),
 		ClientID:       plan.ClientID.ValueString(),
 		SkipCertVerify: plan.SkipCertVerify.ValueBool(),
 		SkipGroups:     plan.SkipGroups.ValueBool(),

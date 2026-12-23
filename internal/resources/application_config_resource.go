@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -27,6 +28,7 @@ var (
 	_ resource.Resource                = &applicationConfigResource{}
 	_ resource.ResourceWithConfigure   = &applicationConfigResource{}
 	_ resource.ResourceWithImportState = &applicationConfigResource{}
+	_ resource.ResourceWithModifyPlan  = &applicationConfigResource{}
 )
 
 // NewApplicationConfigResource is a helper function to simplify the provider implementation.
@@ -55,21 +57,25 @@ type applicationConfigModel struct {
 	RequireUserEmail          types.String `tfsdk:"require_user_email"`
 
 	// Email / SMTP
-	SmtpEnabled        types.String `tfsdk:"smtp_enabled"`
-	SmtpHost           types.String `tfsdk:"smtp_host"`
-	SmtpPort           types.String `tfsdk:"smtp_port"`
-	SmtpFrom           types.String `tfsdk:"smtp_from"`
-	SmtpUser           types.String `tfsdk:"smtp_user"`
-	SmtpPassword       types.String `tfsdk:"smtp_password"`
-	SmtpTls            types.String `tfsdk:"smtp_tls"`
-	SmtpSkipCertVerify types.String `tfsdk:"smtp_skip_cert_verify"`
-	EmailVerification  types.String `tfsdk:"email_verification"`
+	SmtpEnabled           types.String `tfsdk:"smtp_enabled"`
+	SmtpHost              types.String `tfsdk:"smtp_host"`
+	SmtpPort              types.String `tfsdk:"smtp_port"`
+	SmtpFrom              types.String `tfsdk:"smtp_from"`
+	SmtpUser              types.String `tfsdk:"smtp_user"`
+	SmtpPassword          types.String `tfsdk:"smtp_password"`
+	SmtpPasswordWO        types.String `tfsdk:"smtp_password_wo"`
+	SmtpPasswordWOVersion types.Int64  `tfsdk:"smtp_password_wo_version"`
+	SmtpTls               types.String `tfsdk:"smtp_tls"`
+	SmtpSkipCertVerify    types.String `tfsdk:"smtp_skip_cert_verify"`
+	EmailVerification     types.String `tfsdk:"email_verification"`
 
 	// LDAP
 	LdapEnabled                        types.String `tfsdk:"ldap_enabled"`
 	LdapUrl                            types.String `tfsdk:"ldap_url"`
 	LdapBindDn                         types.String `tfsdk:"ldap_bind_dn"`
 	LdapBindPassword                   types.String `tfsdk:"ldap_bind_password"`
+	LdapBindPasswordWO                 types.String `tfsdk:"ldap_bind_password_wo"`
+	LdapBindPasswordWOVersion          types.Int64  `tfsdk:"ldap_bind_password_wo_version"`
 	LdapBase                           types.String `tfsdk:"ldap_base"`
 	LdapUserSearchFilter               types.String `tfsdk:"ldap_user_search_filter"`
 	LdapUserGroupSearchFilter          types.String `tfsdk:"ldap_user_group_search_filter"`
@@ -168,6 +174,15 @@ func (m *applicationConfigModel) fields() map[string]*types.String {
 	}
 }
 
+// writeOnlyPasswords maps the Pocket ID configuration key of each password to its write-only value, which only the configuration holds
+// They are kept out of fields, so no response is ever stored in them
+func (m *applicationConfigModel) writeOnlyPasswords() map[string]types.String {
+	return map[string]types.String{
+		"smtpPassword":     m.SmtpPasswordWO,
+		"ldapBindPassword": m.LdapBindPasswordWO,
+	}
+}
+
 // redactedPassword is what Pocket ID returns instead of a password that is set
 const redactedPassword = "XXXXXXXXXX"
 
@@ -184,11 +199,19 @@ func applicationConfigToModel(values map[string]string, m *applicationConfigMode
 }
 
 // applicationConfigPatch returns the configured values, so the settings left out of the configuration keep their current value
-func applicationConfigPatch(plan *applicationConfigModel) map[string]string {
+// A write-only password is part of every update, because Pocket ID needs it again when the server it belongs to changes
+func applicationConfigPatch(plan, config *applicationConfigModel) map[string]string {
 	patch := map[string]string{}
 	for key, field := range plan.fields() {
 		if !field.IsNull() && !field.IsUnknown() {
 			patch[key] = field.ValueString()
+		}
+	}
+
+	// Replace the placeholder that is planned for a write-only password with its value
+	for key, password := range config.writeOnlyPasswords() {
+		if !password.IsNull() {
+			patch[key] = password.ValueString()
 		}
 	}
 	return patch
@@ -200,6 +223,17 @@ func optionalComputedString(description string, sensitive bool) schema.StringAtt
 		Optional:    true,
 		Computed:    true,
 		Sensitive:   sensitive,
+	}
+}
+
+func writeOnlyPasswordAttribute(description, password string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Description: fmt.Sprintf("Write-only %[1]s. The value is sent to Pocket ID but never stored in the plan or state. Requires Terraform 1.11 or later. Change %[2]s_wo_version to send a new value, which is otherwise only sent along with the next change of this resource. Removing it keeps the password in Pocket ID, which setting %[2]s to an empty string clears. Conflicts with %[2]s.", description, password),
+		Optional:    true,
+		Sensitive:   true,
+		WriteOnly:   true,
+		// Pocket ID returns an empty password as is, which wouldn't match the planned placeholder
+		Validators: append(writeOnlyValidators(password), stringvalidator.LengthAtLeast(1)),
 	}
 }
 
@@ -250,14 +284,16 @@ func (r *applicationConfigResource) Schema(_ context.Context, _ resource.SchemaR
 			"signup_default_custom_claims":  optionalComputedString("JSON object of custom claims assigned to users created via signup.", false),
 			"require_user_email":            optionalComputedString("Whether a user email is required (\"true\" or \"false\").", false),
 
-			"smtp_enabled":          optionalComputedString("Whether Pocket ID sends emails (\"true\" or \"false\"). Needs the SMTP host and sender to be set.", false),
-			"smtp_host":             optionalComputedString("SMTP server host.", false),
-			"smtp_port":             optionalComputedString("SMTP server port.", false),
-			"smtp_from":             optionalComputedString("Email address used as the sender.", false),
-			"smtp_user":             optionalComputedString("SMTP authentication user.", false),
-			"smtp_password":         optionalComputedString("SMTP authentication password.", true),
-			"smtp_tls":              optionalComputedString("SMTP TLS mode: \"none\", \"starttls\", or \"tls\".", false),
-			"smtp_skip_cert_verify": optionalComputedString("Whether to skip SMTP certificate verification (\"true\" or \"false\").", false),
+			"smtp_enabled":             optionalComputedString("Whether Pocket ID sends emails (\"true\" or \"false\"). Needs the SMTP host and sender to be set.", false),
+			"smtp_host":                optionalComputedString("SMTP server host.", false),
+			"smtp_port":                optionalComputedString("SMTP server port.", false),
+			"smtp_from":                optionalComputedString("Email address used as the sender.", false),
+			"smtp_user":                optionalComputedString("SMTP authentication user.", false),
+			"smtp_password":            optionalComputedString("SMTP authentication password.", true),
+			"smtp_password_wo":         writeOnlyPasswordAttribute("SMTP authentication password", "smtp_password"),
+			"smtp_password_wo_version": writeOnlyVersionAttribute("smtp_password"),
+			"smtp_tls":                 optionalComputedString("SMTP TLS mode: \"none\", \"starttls\", or \"tls\".", false),
+			"smtp_skip_cert_verify":    optionalComputedString("Whether to skip SMTP certificate verification (\"true\" or \"false\").", false),
 
 			"email_verification": optionalComputedString("Email verification mode: \"disabled\", \"optional\", or \"required\". \"required\" needs require_user_email = \"true\", emails_verified = \"false\", and smtp_enabled = \"true\".", false),
 
@@ -265,6 +301,8 @@ func (r *applicationConfigResource) Schema(_ context.Context, _ resource.SchemaR
 			"ldap_url":                               optionalComputedString("LDAP server URL.", false),
 			"ldap_bind_dn":                           optionalComputedString("LDAP bind DN.", false),
 			"ldap_bind_password":                     optionalComputedString("LDAP bind password.", true),
+			"ldap_bind_password_wo":                  writeOnlyPasswordAttribute("LDAP bind password", "ldap_bind_password"),
+			"ldap_bind_password_wo_version":          writeOnlyVersionAttribute("ldap_bind_password"),
 			"ldap_base":                              optionalComputedString("LDAP search base.", false),
 			"ldap_user_search_filter":                optionalComputedString("LDAP user search filter.", false),
 			"ldap_user_group_search_filter":          optionalComputedString("LDAP user group search filter.", false),
@@ -323,11 +361,36 @@ func (r *applicationConfigResource) Configure(_ context.Context, req resource.Co
 	r.client = c
 }
 
+// ModifyPlan plans the redacted placeholder for a password that its write-only attribute supplies
+// It is also what a refresh stores, so only a password that is missing from Pocket ID or still in state as plain text shows a diff
+func (r *applicationConfigResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	// There is nothing to plan for a resource that is being destroyed
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var config, plan applicationConfigModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	fields := plan.fields()
+	for key, password := range config.writeOnlyPasswords() {
+		if !password.IsNull() {
+			*fields[key] = types.StringValue(redactedPassword)
+		}
+	}
+
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+}
+
 // applyConfig sends the configured values and writes the resulting configuration back into the plan model
-func (r *applicationConfigResource) applyConfig(ctx context.Context, plan *applicationConfigModel, diags *diag.Diagnostics) {
+func (r *applicationConfigResource) applyConfig(ctx context.Context, plan, config *applicationConfigModel, diags *diag.Diagnostics) {
 	tflog.Debug(ctx, "Updating application configuration")
 
-	updated, err := r.client.UpdateApplicationConfig(ctx, applicationConfigPatch(plan))
+	updated, err := r.client.UpdateApplicationConfig(ctx, applicationConfigPatch(plan, config))
 	if err != nil {
 		diags.AddError(
 			"Error updating application configuration",
@@ -347,7 +410,14 @@ func (r *applicationConfigResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
-	r.applyConfig(ctx, &plan, &resp.Diagnostics)
+	// Write-only values are only available in the configuration
+	var config applicationConfigModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	r.applyConfig(ctx, &plan, &config, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -407,7 +477,14 @@ func (r *applicationConfigResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	r.applyConfig(ctx, &plan, &resp.Diagnostics)
+	// Write-only values are only available in the configuration
+	var config applicationConfigModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	r.applyConfig(ctx, &plan, &config, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}

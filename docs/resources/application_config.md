@@ -64,6 +64,8 @@ resource "pocketid_application_config" "with_branding" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `allow_own_account_edit` (String) Whether users can edit their own account ("true" or "false").
 - `allow_user_signups` (String) User signup mode: "disabled", "withToken", or "open".
 - `app_name` (String) The name of the application.
@@ -97,6 +99,8 @@ resource "pocketid_application_config" "with_branding" {
 - `ldap_base` (String) LDAP search base.
 - `ldap_bind_dn` (String) LDAP bind DN.
 - `ldap_bind_password` (String, Sensitive) LDAP bind password.
+- `ldap_bind_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only LDAP bind password. The value is sent to Pocket ID but never stored in the plan or state. Requires Terraform 1.11 or later. Change ldap_bind_password_wo_version to send a new value, which is otherwise only sent along with the next change of this resource. Removing it keeps the password in Pocket ID, which setting ldap_bind_password to an empty string clears. Conflicts with ldap_bind_password.
+- `ldap_bind_password_wo_version` (Number) Version of ldap_bind_password_wo. Because a write-only value is not stored, Terraform doesn't notice a new value until this number changes. Required together with ldap_bind_password_wo.
 - `ldap_enabled` (String) Whether LDAP integration is enabled ("true" or "false").
 - `ldap_skip_cert_verify` (String) Whether to skip LDAP certificate verification ("true" or "false").
 - `ldap_soft_delete_users` (String) Whether to soft-delete users removed from LDAP ("true" or "false").
@@ -112,6 +116,8 @@ resource "pocketid_application_config" "with_branding" {
 - `smtp_from` (String) Email address used as the sender.
 - `smtp_host` (String) SMTP server host.
 - `smtp_password` (String, Sensitive) SMTP authentication password.
+- `smtp_password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only SMTP authentication password. The value is sent to Pocket ID but never stored in the plan or state. Requires Terraform 1.11 or later. Change smtp_password_wo_version to send a new value, which is otherwise only sent along with the next change of this resource. Removing it keeps the password in Pocket ID, which setting smtp_password to an empty string clears. Conflicts with smtp_password.
+- `smtp_password_wo_version` (Number) Version of smtp_password_wo. Because a write-only value is not stored, Terraform doesn't notice a new value until this number changes. Required together with smtp_password_wo.
 - `smtp_port` (String) SMTP server port.
 - `smtp_skip_cert_verify` (String) Whether to skip SMTP certificate verification ("true" or "false").
 - `smtp_tls` (String) SMTP TLS mode: "none", "starttls", or "tls".
