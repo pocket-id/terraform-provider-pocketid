@@ -9,6 +9,8 @@ description: |-
 
 {{ .Description | plainmarkdown | trimspace }}
 
+Provider 3.x works with Pocket ID v3. Keep using provider 2.x with Pocket ID v2.
+
 ## Example Usage
 
 ```terraform
@@ -45,21 +47,95 @@ variable "pocketid_api_token" {
 }
 ```
 
-## API key
+## Authentication
 
-Provider 3.x works with Pocket ID v3. Keep using provider 2.x with Pocket ID v2.
+The provider authenticates with an [API key](#api-key) or a [federated credential](#federated-credentials), which lets a CI job sign in without a stored key.
+Either one needs the [scopes](#scopes) for what you manage.
 
-The API key needs the scopes for what you manage:
+### API key
 
-| Scopes | Manages |
+Create an API key in Pocket ID and set it with `api_token` or the `POCKETID_API_TOKEN` environment variable.
+
+### Federated credentials
+
+In GitHub Actions and Forgejo Actions, such as on Codeberg, the provider can authenticate as a client of Pocket ID with the ID token of the job.
+
+First, set up that client. Terraform can do it, applied once with an API key:
+
+```terraform
+resource "pocketid_client" "terraform" {
+  client_id     = "terraform"
+  name          = "Terraform"
+  callback_urls = []
+
+  federated_identities = [
+    # GitHub Actions
+    {
+      issuer            = "https://token.actions.githubusercontent.com"
+      jwks              = "https://token.actions.githubusercontent.com/.well-known/jwks"
+      subject           = "repo:example/infrastructure:ref:refs/heads/main"
+      replay_protection = true
+    },
+    # Forgejo Actions, whose ID tokens have no ID for the replay protection to check
+    {
+      issuer  = "https://codeberg.org/api/actions"
+      jwks    = "https://codeberg.org/api/actions/.well-known/keys"
+      subject = "repo:example/infrastructure:ref:refs/heads/main"
+    },
+  ]
+}
+
+# The scopes the client gets on the API of Pocket ID itself
+resource "pocketid_api_client_access" "terraform" {
+  api_id             = "00000000-0000-0000-0000-000000000000"
+  client_id          = pocketid_client.terraform.id
+  client_permissions = ["users:read", "users:write", "groups:read", "groups:write"]
+}
+```
+
+Then allow the job to request ID tokens:
+
+- **GitHub Actions**: `permissions: { id-token: write }`
+- **Forgejo Actions**: `enable-openid-connect: true`
+
+Finally, set `client_id` instead of `api_token`, or the `POCKETID_CLIENT_ID` environment variable.
+`base_url` has to be the `APP_URL` of Pocket ID:
+
+```terraform
+provider "pocketid" {
+  base_url  = "https://pocket-id.example.com"
+  client_id = "terraform"
+}
+```
+
+On another platform, pass its token with `client_assertion` or the `POCKETID_CLIENT_ASSERTION` environment variable.
+Leave `replay_protection` off then, because Terraform sends the same token to plan and to apply.
+
+Keep in mind:
+
+- Each run has to finish before the access token expires, which `access_token_duration_minutes` of the client sets.
+- Don't let Terraform remove permissions from the client it authenticates as, because Pocket ID then rejects its token and the rest of that run fails with `401`. Permissions added to that client apply from the next run on.
+
+### Scopes
+
+| To manage | Scopes |
 | --- | --- |
-| `users:read`, `users:write` | Users and their groups |
-| `groups:read`, `groups:write` | Groups |
-| `clients:read`, `clients:write` | Clients and SCIM service providers |
-| `claim-mapping-policies:read`, `claim-mapping-policies:write` | Claim mapping policies and custom scopes |
-| `config:read`, `config:write` | The application configuration |
-| `users:login-codes` | One-time access tokens |
+| `pocketid_api`, `pocketid_api_client_access` | `apis:read`, `apis:write` |
+| `pocketid_application_config` | `config:read`, `config:write` |
+| `pocketid_claim_mapping_policy`, `pocketid_custom_scope` | `claim-mapping-policies:read`, `claim-mapping-policies:write` |
+| `pocketid_client` | `clients:read`, `clients:write` |
+| `pocketid_group` | `groups:read`, `groups:write` |
+| `pocketid_ldap_sync` | `config:write` |
+| `pocketid_one_time_access_token` | `users:login-codes` |
+| `pocketid_scim_service_provider` | `clients:read`, `clients:write`, `users:read`, `groups:read` |
+| `pocketid_user` | `users:read`, `users:write` |
 
-Creating or changing an admin user, and the settings that grant admin access, also need `admin-access:write`.
+Data sources only need the `:read` scope.
+
+Some changes also need `admin-access:write`, because they can give someone admin access:
+
+- Admin users and their one-time access tokens
+- The LDAP and SMTP settings, `email_login_codes_for_admins` and `cimd_url_allowlist` of the application configuration
+- Clients with access to the API of Pocket ID itself, and that access
 
 {{ .SchemaMarkdown | trimspace }}
