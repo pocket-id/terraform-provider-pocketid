@@ -23,9 +23,10 @@ const contentTypeJSON = "application/json"
 
 // Client represents a Pocket ID API client
 type Client struct {
-	baseURL    string
-	apiToken   string
-	httpClient *http.Client
+	baseURL     string
+	apiToken    string
+	accessToken string
+	httpClient  *http.Client
 }
 
 // RateLimitError represents a 429 rate limit error with optional Retry-After information
@@ -42,7 +43,7 @@ func (e *RateLimitError) Error() string {
 	return fmt.Sprintf("HTTP %d: %s", e.StatusCode, e.Message)
 }
 
-// NewClient creates a new Pocket ID API client
+// NewClient creates a new Pocket ID API client that authenticates with an API key
 func NewClient(baseURL, apiToken string, skipTLSVerify bool, timeout int64) (*Client, error) {
 	if baseURL == "" {
 		return nil, errors.New("base URL is required")
@@ -51,6 +52,12 @@ func NewClient(baseURL, apiToken string, skipTLSVerify bool, timeout int64) (*Cl
 		return nil, errors.New("API token is required")
 	}
 
+	c := newClient(baseURL, skipTLSVerify, timeout)
+	c.apiToken = apiToken
+	return c, nil
+}
+
+func newClient(baseURL string, skipTLSVerify bool, timeout int64) *Client {
 	// Configure HTTP client with TLS settings
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
@@ -62,13 +69,12 @@ func NewClient(baseURL, apiToken string, skipTLSVerify bool, timeout int64) (*Cl
 	}
 
 	return &Client{
-		baseURL:  baseURL,
-		apiToken: apiToken,
+		baseURL: baseURL,
 		httpClient: &http.Client{
 			Timeout:   time.Duration(timeout) * time.Second,
 			Transport: transport,
 		},
-	}, nil
+	}
 }
 
 // doRequest performs an HTTP request to the Pocket ID API
@@ -212,7 +218,7 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 	}
 
 	url := fmt.Sprintf("%s%s", c.baseURL, endpoint)
-	req, err := http.NewRequestWithContext(ctx, method, url, reqBody)
+	req, err := http.NewRequestWithContext(ctx, method, url, reqBody) //nolint:gosec // The URL comes from the configuration or the CI platform Terraform runs on
 	if err != nil {
 		return nil, fmt.Errorf("error creating request: %w", err)
 	}
@@ -220,7 +226,12 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 	// Set headers
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Accept", contentTypeJSON)
-	req.Header.Set("X-API-KEY", c.apiToken) // Note: Using X-API-KEY header, not Authorization Bearer
+	if c.apiToken != "" {
+		req.Header.Set("X-API-KEY", c.apiToken)
+	}
+	if c.accessToken != "" {
+		req.Header.Set("Authorization", "Bearer "+c.accessToken)
+	}
 
 	// Log request details (excluding sensitive headers)
 	tflog.Debug(ctx, "Pocket ID API Request", map[string]interface{}{
@@ -230,7 +241,6 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 		"headers": map[string]string{
 			"Content-Type": req.Header.Get("Content-Type"),
 			"Accept":       req.Header.Get("Accept"),
-			"X-API-KEY":    "[REDACTED]",
 		},
 	})
 
@@ -246,7 +256,7 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 		}
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.httpClient.Do(req) //nolint:gosec // The URL comes from the configuration or the CI platform Terraform runs on
 	if err != nil {
 		tflog.Error(ctx, "HTTP Request Failed", map[string]interface{}{
 			"error": err.Error(),
