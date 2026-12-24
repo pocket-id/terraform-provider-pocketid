@@ -314,7 +314,7 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 
 // IsNotFound reports whether a request failed because Pocket ID doesn't have what was asked for
 func IsNotFound(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "HTTP 404")
+	return err != nil && strings.HasPrefix(err.Error(), "HTTP 404:")
 }
 
 // parseRetryAfter parses the Retry-After header value

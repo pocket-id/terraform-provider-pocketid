@@ -6,6 +6,7 @@ package provider_test
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
@@ -62,8 +63,31 @@ func TestAccResourceCustomScope_basic(t *testing.T) {
 					if v == scopeID {
 						return fmt.Errorf("the custom scope still has the ID %s of the deleted one", v)
 					}
+					scopeID = v
 					return nil
 				}),
+			},
+			// A scope that was created with the same key outside Terraform isn't taken over
+			{
+				PreConfig: func() {
+					if err := apiRequest(http.MethodDelete, "/api/admin/custom-scopes/"+scopeID, nil, nil); err != nil {
+						t.Fatalf("deleting the custom scope: %v", err)
+					}
+					var foreign struct {
+						ID string `json:"id"`
+					}
+					body := map[string]string{"key": key, "name": "Foreign", "description": "Created outside Terraform"}
+					if err := apiRequest(http.MethodPost, "/api/admin/custom-scopes", body, &foreign); err != nil {
+						t.Fatalf("creating the custom scope: %v", err)
+					}
+					t.Cleanup(func() {
+						if err := apiRequest(http.MethodDelete, "/api/admin/custom-scopes/"+foreign.ID, nil, nil); err != nil {
+							t.Errorf("deleting the custom scope created outside Terraform: %v", err)
+						}
+					})
+				},
+				Config:      testAccResourceCustomScopeConfig(key, "Cluster role", ""),
+				ExpectError: regexp.MustCompile(`Key\s+is\s+already\s+in\s+use`),
 			},
 		},
 	})

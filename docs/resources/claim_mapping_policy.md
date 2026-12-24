@@ -4,14 +4,14 @@ page_title: "pocketid_claim_mapping_policy Resource - Pocket ID"
 subcategory: ""
 description: |-
   Manages a claim mapping policy in Pocket ID, which decides which claims clients receive in their tokens and from the userinfo endpoint. Set claim_mapping_policy_id of a pocketid_client to put the client on the policy. Clients without a policy of their own follow the default policy.
-  -> A policy replaces the built-in one instead of adding to it, so clients on the policy only receive the claims it lists. The built-in policy itself can't be changed.
+  -> A policy replaces the built-in one instead of adding to it, so clients on the policy only receive the claims it lists. The built-in policy itself can't be managed with this resource. Use the pocketid_claim_mapping_policy data source to read it.
 ---
 
 # pocketid_claim_mapping_policy (Resource)
 
 Manages a claim mapping policy in Pocket ID, which decides which claims clients receive in their tokens and from the userinfo endpoint. Set `claim_mapping_policy_id` of a `pocketid_client` to put the client on the policy. Clients without a policy of their own follow the default policy.
 
--> A policy replaces the built-in one instead of adding to it, so clients on the policy only receive the claims it lists. The built-in policy itself can't be changed.
+-> A policy replaces the built-in one instead of adding to it, so clients on the policy only receive the claims it lists. The built-in policy itself can't be managed with this resource. Use the `pocketid_claim_mapping_policy` data source to read it.
 
 ## Example Usage
 

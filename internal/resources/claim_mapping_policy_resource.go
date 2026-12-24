@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -61,7 +62,7 @@ func (r *claimMappingPolicyResource) Schema(_ context.Context, _ resource.Schema
 		MarkdownDescription: "Manages a claim mapping policy in Pocket ID, which decides which claims clients receive in their tokens and from the userinfo endpoint. " +
 			"Set `claim_mapping_policy_id` of a `pocketid_client` to put the client on the policy. Clients without a policy of their own follow the default policy.\n\n" +
 			"-> A policy replaces the built-in one instead of adding to it, so clients on the policy only receive the claims it lists. " +
-			"The built-in policy itself can't be changed.",
+			"The built-in policy itself can't be managed with this resource. Use the `pocketid_claim_mapping_policy` data source to read it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "The ID of the claim mapping policy.",
@@ -91,6 +92,9 @@ func (r *claimMappingPolicyResource) Schema(_ context.Context, _ resource.Schema
 						"source_type": schema.StringAttribute{
 							Description: "Where the value of the claim comes from, which is user_field, custom_claim or static.",
 							Required:    true,
+							Validators: []validator.String{
+								stringvalidator.OneOf("user_field", "custom_claim", "static"),
+							},
 						},
 						"source_value": schema.StringAttribute{
 							Description: "The source of the value, depending on source_type. " +
@@ -104,6 +108,7 @@ func (r *claimMappingPolicyResource) Schema(_ context.Context, _ resource.Schema
 							Required:    true,
 							ElementType: types.StringType,
 							Validators: []validator.Set{
+								setvalidator.SizeAtLeast(1),
 								setvalidator.NoNullValues(),
 							},
 						},

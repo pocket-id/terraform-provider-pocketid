@@ -49,7 +49,8 @@ func (r *customScopeResource) Schema(_ context.Context, _ resource.SchemaRequest
 		MarkdownDescription: "Manages a custom scope in Pocket ID, which lets clients ask for extra claims and is its own entry on the consent screen. " +
 			"To release a claim with it, add the scope to the claim in a `pocketid_claim_mapping_policy`. Clients on that policy can then request the scope.\n\n" +
 			"-> Pocket ID only deletes a scope that no policy uses anymore. " +
-			"Set `create_before_destroy` as in the example, so that Terraform updates the policy before it deletes the scope.",
+			"Set `create_before_destroy` as in the example, so that Terraform updates the policy before it deletes the scope. " +
+			"It has to be applied before you remove the scope or change its key.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "The ID of the custom scope.",
@@ -130,9 +131,14 @@ func (r *customScopeResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	// The key identifies the scope, because it's unique, never changes and is all that an import knows
+	// An import only knows the key, while afterwards the ID tells the scope apart from one that was created with the same key outside Terraform
 	// A scope deleted outside Terraform leaves the state, so that Terraform creates it again
-	index := slices.IndexFunc(scopes.Data, func(scope client.CustomScope) bool { return scope.Key == state.Key.ValueString() })
+	index := slices.IndexFunc(scopes.Data, func(scope client.CustomScope) bool {
+		if state.ID.IsNull() {
+			return scope.Key == state.Key.ValueString()
+		}
+		return scope.ID == state.ID.ValueString()
+	})
 	if index < 0 {
 		resp.State.RemoveResource(ctx)
 		return
@@ -166,7 +172,7 @@ func (r *customScopeResource) Delete(ctx context.Context, req resource.DeleteReq
 
 	err := r.client.DeleteCustomScope(ctx, state.ID.ValueString())
 	if err != nil {
-		resp.Diagnostics.AddError("Error deleting custom scope", "Could not delete custom scope, unexpected error: "+err.Error())
+		resp.Diagnostics.AddError("Error deleting custom scope", "Could not delete custom scope, unexpected error: "+err.Error()+"\n\nIf a claim mapping policy in this configuration used the scope, apply create_before_destroy on the scope first, so that Terraform updates the policy before it deletes the scope.")
 	}
 }
 

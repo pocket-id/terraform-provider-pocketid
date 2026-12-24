@@ -4,14 +4,14 @@ page_title: "pocketid_custom_scope Resource - Pocket ID"
 subcategory: ""
 description: |-
   Manages a custom scope in Pocket ID, which lets clients ask for extra claims and is its own entry on the consent screen. To release a claim with it, add the scope to the claim in a pocketid_claim_mapping_policy. Clients on that policy can then request the scope.
-  -> Pocket ID only deletes a scope that no policy uses anymore. Set create_before_destroy as in the example, so that Terraform updates the policy before it deletes the scope.
+  -> Pocket ID only deletes a scope that no policy uses anymore. Set create_before_destroy as in the example, so that Terraform updates the policy before it deletes the scope. It has to be applied before you remove the scope or change its key.
 ---
 
 # pocketid_custom_scope (Resource)
 
 Manages a custom scope in Pocket ID, which lets clients ask for extra claims and is its own entry on the consent screen. To release a claim with it, add the scope to the claim in a `pocketid_claim_mapping_policy`. Clients on that policy can then request the scope.
 
--> Pocket ID only deletes a scope that no policy uses anymore. Set `create_before_destroy` as in the example, so that Terraform updates the policy before it deletes the scope.
+-> Pocket ID only deletes a scope that no policy uses anymore. Set `create_before_destroy` as in the example, so that Terraform updates the policy before it deletes the scope. It has to be applied before you remove the scope or change its key.
 
 ## Example Usage
 
