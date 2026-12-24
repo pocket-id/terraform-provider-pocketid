@@ -314,7 +314,7 @@ func (c *Client) doSingleRequest(ctx context.Context, method, endpoint, contentT
 
 // IsNotFound reports whether a request failed because Pocket ID doesn't have what was asked for
 func IsNotFound(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "HTTP 404")
+	return err != nil && strings.HasPrefix(err.Error(), "HTTP 404:")
 }
 
 // parseRetryAfter parses the Retry-After header value
@@ -388,6 +388,21 @@ func (c *Client) UpdateClient(ctx context.Context, clientID string, updateReq *O
 func (c *Client) DeleteClient(ctx context.Context, clientID string) error {
 	_, err := c.doRequest(ctx, "DELETE", "/api/admin/clients/"+clientID, nil)
 	return err
+}
+
+// requestJSON performs a request to an endpoint that answers with a JSON object
+func requestJSON[T any](ctx context.Context, c *Client, method, endpoint string, body any) (*T, error) {
+	respBody, err := c.doRequest(ctx, method, endpoint, body)
+	if err != nil {
+		return nil, err
+	}
+
+	var result T
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		return nil, fmt.Errorf("error unmarshaling response: %w", err)
+	}
+
+	return &result, nil
 }
 
 // listAllPages retrieves every page of a paginated list endpoint. The first
@@ -868,29 +883,14 @@ func (c *Client) DeleteScimServiceProvider(ctx context.Context, id string) error
 
 // API methods
 
-// apiRequest performs a request to an endpoint that answers with an API
-func (c *Client) apiRequest(ctx context.Context, method, endpoint string, body any) (*API, error) {
-	respBody, err := c.doRequest(ctx, method, endpoint, body)
-	if err != nil {
-		return nil, err
-	}
-
-	var result API
-	if err := json.Unmarshal(respBody, &result); err != nil {
-		return nil, fmt.Errorf("error unmarshaling response: %w", err)
-	}
-
-	return &result, nil
-}
-
 // CreateAPI creates a new API, which starts without permissions
 func (c *Client) CreateAPI(ctx context.Context, req *APICreateRequest) (*API, error) {
-	return c.apiRequest(ctx, http.MethodPost, "/api/admin/apis", req)
+	return requestJSON[API](ctx, c, http.MethodPost, "/api/admin/apis", req)
 }
 
 // GetAPI retrieves an API by ID
 func (c *Client) GetAPI(ctx context.Context, id string) (*API, error) {
-	return c.apiRequest(ctx, http.MethodGet, "/api/admin/apis/"+id, nil)
+	return requestJSON[API](ctx, c, http.MethodGet, "/api/admin/apis/"+id, nil)
 }
 
 // ListAPIs retrieves all APIs, including the API of Pocket ID itself
@@ -900,20 +900,20 @@ func (c *Client) ListAPIs(ctx context.Context) (*PaginatedResponse[API], error) 
 
 // UpdateAPI updates an existing API
 func (c *Client) UpdateAPI(ctx context.Context, id string, req *APIUpdateRequest) (*API, error) {
-	return c.apiRequest(ctx, http.MethodPatch, "/api/admin/apis/"+id, req)
+	return requestJSON[API](ctx, c, http.MethodPatch, "/api/admin/apis/"+id, req)
 }
 
 // UpdateAPIPermissions replaces all permissions of an API
 // Pocket ID matches them by key, so a permission that keeps its key also keeps its ID and the grants clients hold on it
 func (c *Client) UpdateAPIPermissions(ctx context.Context, id string, permissions []APIPermissionInput) (*API, error) {
 	req := map[string][]APIPermissionInput{"permissions": permissions}
-	return c.apiRequest(ctx, http.MethodPut, "/api/admin/apis/"+id+"/permissions", req)
+	return requestJSON[API](ctx, c, http.MethodPut, "/api/admin/apis/"+id+"/permissions", req)
 }
 
 // UpdateAPICIMDAccess replaces whether clients registered through a Client ID Metadata Document may use an API, and which of its permissions they may request
 func (c *Client) UpdateAPICIMDAccess(ctx context.Context, id string, enabled bool, permissionIDs []string) (*API, error) {
 	req := map[string]any{"enabled": enabled, "permissionIds": permissionIDs}
-	return c.apiRequest(ctx, http.MethodPut, "/api/admin/apis/"+id+"/cimd-access", req)
+	return requestJSON[API](ctx, c, http.MethodPut, "/api/admin/apis/"+id+"/cimd-access", req)
 }
 
 // DeleteAPI deletes an API together with its permissions and every client's access to it
@@ -966,6 +966,65 @@ func (c *Client) UpdateAPIClientGrant(ctx context.Context, apiID, clientID strin
 // A grant whose API or client is already gone is not an error
 func (c *Client) DeleteAPIClientGrant(ctx context.Context, apiID, clientID string) error {
 	_, err := c.doRequest(ctx, http.MethodDelete, "/api/admin/apis/"+apiID+"/clients/"+clientIDSegment(clientID), nil)
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
+// Custom scope methods
+
+// CreateCustomScope creates a new custom scope
+func (c *Client) CreateCustomScope(ctx context.Context, req *CustomScopeRequest) (*CustomScope, error) {
+	return requestJSON[CustomScope](ctx, c, http.MethodPost, "/api/admin/custom-scopes", req)
+}
+
+// ListCustomScopes retrieves all custom scopes, which is the only way to read one
+func (c *Client) ListCustomScopes(ctx context.Context) (*PaginatedResponse[CustomScope], error) {
+	return listAllPages[CustomScope](ctx, c, "/api/admin/custom-scopes")
+}
+
+// UpdateCustomScope updates an existing custom scope, whose key can't change
+func (c *Client) UpdateCustomScope(ctx context.Context, id string, req *CustomScopeRequest) (*CustomScope, error) {
+	return requestJSON[CustomScope](ctx, c, http.MethodPatch, "/api/admin/custom-scopes/"+id, req)
+}
+
+// DeleteCustomScope deletes a custom scope, which Pocket ID refuses while a claim mapping policy still uses it
+// A scope that is already gone is not an error
+func (c *Client) DeleteCustomScope(ctx context.Context, id string) error {
+	_, err := c.doRequest(ctx, http.MethodDelete, "/api/admin/custom-scopes/"+id, nil)
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
+// Claim mapping policy methods
+
+// CreateClaimMappingPolicy creates a new claim mapping policy
+func (c *Client) CreateClaimMappingPolicy(ctx context.Context, req *ClaimMappingPolicyRequest) (*ClaimMappingPolicy, error) {
+	return requestJSON[ClaimMappingPolicy](ctx, c, http.MethodPost, "/api/admin/claim-mapping-policies", req)
+}
+
+// GetClaimMappingPolicy retrieves a claim mapping policy by ID
+func (c *Client) GetClaimMappingPolicy(ctx context.Context, id string) (*ClaimMappingPolicy, error) {
+	return requestJSON[ClaimMappingPolicy](ctx, c, http.MethodGet, "/api/admin/claim-mapping-policies/"+id, nil)
+}
+
+// ListClaimMappingPolicies retrieves all claim mapping policies without their claim mappings, including the built-in policy
+func (c *Client) ListClaimMappingPolicies(ctx context.Context) (*PaginatedResponse[ClaimMappingPolicy], error) {
+	return listAllPages[ClaimMappingPolicy](ctx, c, "/api/admin/claim-mapping-policies")
+}
+
+// UpdateClaimMappingPolicy updates an existing claim mapping policy and replaces all of its claim mappings
+func (c *Client) UpdateClaimMappingPolicy(ctx context.Context, id string, req *ClaimMappingPolicyRequest) (*ClaimMappingPolicy, error) {
+	return requestJSON[ClaimMappingPolicy](ctx, c, http.MethodPatch, "/api/admin/claim-mapping-policies/"+id, req)
+}
+
+// DeleteClaimMappingPolicy deletes a claim mapping policy, whose clients then follow the default policy
+// A policy that is already gone is not an error
+func (c *Client) DeleteClaimMappingPolicy(ctx context.Context, id string) error {
+	_, err := c.doRequest(ctx, http.MethodDelete, "/api/admin/claim-mapping-policies/"+id, nil)
 	if IsNotFound(err) {
 		return nil
 	}
