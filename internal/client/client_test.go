@@ -246,6 +246,20 @@ func TestClient_NonRetryableError(t *testing.T) {
 	assert.Equal(t, 1, attempts, "Should have made only 1 attempt (no retries for 404)")
 }
 
+// The error names the policy that uses the scope, whose name must not make the refused deletion look like the scope is already gone
+func TestClient_DeleteCustomScope_RefusalNamingHTTP404(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprint(w, `{"detail": "The scope is still used by the claim mapping policy 'HTTP 404'"}`)
+	}))
+	defer server.Close()
+
+	c, err := client.NewClient(server.URL, "test-token", false, 30)
+	require.NoError(t, err)
+
+	require.Error(t, c.DeleteCustomScope(t.Context(), "test-scope-id"))
+}
+
 // readUploadedFile parses a multipart upload and returns the filename and
 // contents of its "file" field.
 func readUploadedFile(t *testing.T, r *http.Request) (string, []byte) {

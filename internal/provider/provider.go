@@ -259,6 +259,9 @@ func (p *pocketIDProvider) DataSources(_ context.Context) []func() datasource.Da
 		datasources.NewGroupDataSource,
 		datasources.NewGroupsDataSource,
 		datasources.NewApplicationConfigDataSource,
+		datasources.NewClaimMappingPolicyDataSource,
+		datasources.NewClaimMappingPoliciesDataSource,
+		datasources.NewCustomScopesDataSource,
 	}
 }
 
@@ -274,5 +277,7 @@ func (p *pocketIDProvider) Resources(_ context.Context) []func() resource.Resour
 		resources.NewLdapSyncResource,
 		resources.NewAPIResource,
 		resources.NewAPIClientAccessResource,
+		resources.NewCustomScopeResource,
+		resources.NewClaimMappingPolicyResource,
 	}
 }
