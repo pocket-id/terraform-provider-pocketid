@@ -1,3 +1,25 @@
+## v3.2.0
+
+### Features
+
+- add write-only attributes for secrets ([\#146](https://github.com/pocket-id/terraform-provider-pocketid/pull/146) by @jimmcslim)
+- authenticate with federated client credentials ([\#151](https://github.com/pocket-id/terraform-provider-pocketid/pull/151) by @stonith404)
+- add the pocketid_custom_scope and pocketid_claim_mapping_policy resources ([\#152](https://github.com/pocket-id/terraform-provider-pocketid/pull/152) by @stonith404)
+
+### Bug Fixes
+
+- honor the HTTPS_PROXY, HTTP_PROXY and NO_PROXY environment variables ([\#149](https://github.com/pocket-id/terraform-provider-pocketid/pull/149) by @zarko-a)
+- use locales that Pocket ID supports in the user tests and docs ([fc1504e](https://github.com/pocket-id/terraform-provider-pocketid/commit/fc1504e30dc90689480c404ea2f657d05c1c05cc) by @stonith404)
+- accept a trailing slash in base_url ([c0e8f45](https://github.com/pocket-id/terraform-provider-pocketid/commit/c0e8f450b467206fee1b64c51d51fbf758a125b5) by @stonith404)
+
+### Other
+
+- Bump the "all-dependencies" group with 1 update across multiple ecosystems ([\#147](https://github.com/pocket-id/terraform-provider-pocketid/pull/147) by @dependabot\[bot\])
+- bump Go to 1.27.5 ([8e72a0f](https://github.com/pocket-id/terraform-provider-pocketid/commit/8e72a0f0372a42870ff493b66e15ac62fd381b9f) by @stonith404)
+- test against current Terraform and OpenTofu releases ([9763411](https://github.com/pocket-id/terraform-provider-pocketid/commit/9763411b672a075530e6b4e92ea71e679528d5b8) by @stonith404)
+- list emailUnconfirmed as unsupported in the API coverage ([2c6f6ff](https://github.com/pocket-id/terraform-provider-pocketid/commit/2c6f6ff5a1ab709c8883fd497cd7e490785f16e8) by @stonith404)
+
+**Full Changelog**: https://github.com/pocket-id/terraform-provider-pocketid/compare/v3.1.0...v3.2.0
 ## v3.1.0
 
 ### Features
