@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"os"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -159,6 +160,9 @@ func (p *pocketIDProvider) Configure(ctx context.Context, req provider.Configure
 	if !config.BaseURL.IsNull() {
 		baseURL = config.BaseURL.ValueString()
 	}
+
+	// Request paths and token audiences are built by appending to the base URL, so a trailing slash would end up doubled
+	baseURL = strings.TrimRight(baseURL, "/")
 
 	if !config.ClientAssertion.IsNull() {
 		clientAssertion = config.ClientAssertion.ValueString()

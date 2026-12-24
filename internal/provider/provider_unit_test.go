@@ -2,6 +2,8 @@ package provider_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -10,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pocket-id/terraform-provider-pocketid/internal/client"
 	pocketidprovider "github.com/pocket-id/terraform-provider-pocketid/internal/provider"
 )
 
@@ -105,4 +108,32 @@ func TestProvider_Configure(t *testing.T) {
 			assert.Equal(t, tt.wantError, resp.Diagnostics.Errors()[0].Summary())
 		})
 	}
+}
+
+func TestProvider_Configure_BaseURLWithTrailingSlash(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/admin/users/user-id", r.URL.Path)
+		_, _ = w.Write([]byte(`{"id":"user-id"}`))
+	}))
+	defer server.Close()
+
+	ctx := t.Context()
+	p := pocketidprovider.New("test")()
+	schemaResp := &provider.SchemaResponse{}
+	p.Schema(ctx, provider.SchemaRequest{}, schemaResp)
+
+	config := tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), map[string]tftypes.Value{
+		"base_url":         tftypes.NewValue(tftypes.String, server.URL+"/"),
+		"api_token":        tftypes.NewValue(tftypes.String, "token"),
+		"client_id":        tftypes.NewValue(tftypes.String, nil),
+		"client_assertion": tftypes.NewValue(tftypes.String, nil),
+		"skip_tls_verify":  tftypes.NewValue(tftypes.Bool, nil),
+		"timeout":          tftypes.NewValue(tftypes.Number, nil),
+	})
+	resp := &provider.ConfigureResponse{}
+	p.Configure(ctx, provider.ConfigureRequest{Config: tfsdk.Config{Raw: config, Schema: schemaResp.Schema}}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	_, err := resp.ResourceData.(*client.Client).GetUser(ctx, "user-id")
+	require.NoError(t, err)
 }
