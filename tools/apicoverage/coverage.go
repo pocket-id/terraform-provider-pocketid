@@ -214,7 +214,8 @@ var mappings = map[string]mapping{
 		routes:  []string{"GET /api/admin/users/{id}"},
 		renamed: map[string]string{"userGroups.id": "groups"},
 		// emailVerificationDeadline only exists until a user who signed up verifies their email
-		unsupported: []string{"userGroups", "emailVerificationDeadline"},
+		// emailUnconfirmed only decides whether Pocket ID mails login codes to the address, and email_verified already tells whether it can be trusted
+		unsupported: []string{"userGroups", "emailVerificationDeadline", "emailUnconfirmed"},
 	},
 	"data.pocketid_users": {
 		routes: []string{"GET /api/admin/users"},
