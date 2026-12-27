@@ -285,6 +285,8 @@ var ignoredRoutes = []string{
 
 	// Group members and allowed clients are managed on the user and the client, and managing them on the group as well would make the two fight
 	"PUT /api/admin/user-groups/{id}/users",
+	"POST /api/admin/user-groups/{id}/users",
+	"DELETE /api/admin/user-groups/{id}/users/{userId}",
 	"PUT /api/admin/user-groups/{id}/allowed-clients",
 
 	// The access of a client to an API is declared with pocketid_api_client_access, and no other resource takes it as input, so there is nothing to look up
