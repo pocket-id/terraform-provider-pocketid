@@ -223,7 +223,7 @@ var mappings = map[string]mapping{
 			"data":               "users",
 			"data.userGroups.id": "users.groups",
 		},
-		unsupported: []string{"pagination", "data.userGroups", "data.emailVerificationDeadline"},
+		unsupported: []string{"pagination", "data.userGroups", "data.emailVerificationDeadline", "data.emailUnconfirmed"},
 	},
 	"pocketid_user": {
 		routes: []string{
